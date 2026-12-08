@@ -83,6 +83,23 @@ bool RtlHeavyPhysics(void) {
   return g_rtl_heavy_physics && !(game_state >= kGameState_40_TransitionToDemo && game_state <= kGameState_44_TransitionFromDemo);
 }
 
+// The Speed Booster's share of a jump or wall jump: half the extra run speed, added to the Y speed.
+// 3DS port: with heavy physics, in air, the gravity is 0x3400 instead of 0x1C00 (1.86 times), so the share
+// as it is gave a running jump much less height and air time: the Post Crocomire Jump Room's leap to the
+// Grapple Beam's door fell short at every timing (a player's report, 2026-12-08). The share is scaled by
+// sqrt(0x3400 / 0x1C00) = 1.36 (349/256), the original's height; the air time it still lacks comes from
+// the hang at the top (Samus_DetermineAccel_Y).
+static void Samus_AddRunSpeedToJump(int liquid) {
+  if (liquid == 0 && RtlHeavyPhysics()) {
+    uint32 share = (uint32)(samus_x_extra_run_speed >> 1) << 16 | samus_x_extra_run_subspeed;
+    uint32 speed = ((uint32)samus_y_speed << 16 | samus_y_subspeed) + (uint32)(((uint64)share * 349) >> 8);
+    samus_y_speed = speed >> 16, samus_y_subspeed = (uint16)speed;
+    return;
+  }
+  samus_y_subspeed += samus_x_extra_run_subspeed;
+  samus_y_speed += samus_x_extra_run_speed >> 1;
+}
+
 bool g_rtl_auto_space_jump;   // 3DS port, see sm_rtl.h
 
 bool RtlAutoSpaceJump(void) {
@@ -1526,10 +1543,8 @@ LABEL_11:;
     if (v1 == 0 && RtlHeavyPhysics()) samus_y_speed = 6;
     if (v1 == 2 && RtlHeavyPhysics()) samus_y_speed = 3;   // 3DS port: Redux's jump in lava / acid (#65)
   }
-  if ((equipped_items & 0x2000) != 0) {
-    samus_y_subspeed += samus_x_extra_run_subspeed;
-    samus_y_speed += samus_x_extra_run_speed >> 1;
-  }
+  if ((equipped_items & 0x2000) != 0)
+    Samus_AddRunSpeedToJump(v1);
   grapple_walljump_timer = 0;
   reached_ceres_elevator_fade_timer = 0;
   samus_y_dir = 1;
@@ -1572,11 +1587,8 @@ LABEL_11:;
     if (v1 == 0 && RtlHeavyPhysics()) samus_y_speed = 6, samus_y_subspeed = 0xe000;
     if (v1 == 1 && RtlHeavyPhysics()) samus_y_speed = 2;
   }
-  if ((equipped_items & 0x2000) != 0) {
-    r18 = samus_x_extra_run_speed >> 1;
-    samus_y_subspeed += samus_x_extra_run_subspeed;
-    samus_y_speed += samus_x_extra_run_speed >> 1;
-  }
+  if ((equipped_items & 0x2000) != 0)
+    Samus_AddRunSpeedToJump(v1);
   grapple_walljump_timer = 0;
   reached_ceres_elevator_fade_timer = 0;
   samus_y_dir = 1;
@@ -1771,6 +1783,13 @@ void Samus_DetermineAccel_Y(void) {  // 0x909C5B
     }
 LABEL_7:
     samus_y_subaccel = g_word_909EA1;
+    // 3DS port: heavy physics. With extra run speed (a Speed Booster run), the original's gravity while
+    // the Y speed is under 2 px a frame, rising or falling: a hang at the top that gives a running jump
+    // back the air time the heavier gravity took. With the original's height (Samus_AddRunSpeedToJump)
+    // the Post Crocomire Jump Room's leap reaches the door from 10 timings of 76 (the original 11, none
+    // before; peak 1 block above the original's). Scaling the jump alone to 1.75 gave 9, 4 blocks higher.
+    if (RtlHeavyPhysics() && samus_x_extra_run_speed != 0 && samus_y_speed < 2)
+      samus_y_subaccel = 0x1c00;
     samus_y_accel = g_word_909EA7;
     return;
   }
