@@ -1086,7 +1086,7 @@ static void DrawStatusClassic(Surface s) {
   }
 
   UiClassic_Frame(s, 55, 163, NULL);
-  UiClassic_Samus(s, 107, 64, equipped_items);
+  UiClassic_Samus(s, 107, 59, equipped_items);   // its lines leave it at the height of the panels
   UiClassic_Panel(s, (Rect){ 10, 72, 88, 46 }, Tr(kStrReserve));
   if (samus_max_reserve_health) {   // each tank fills from the left as it does (100 a tank)
     const unsigned held = samus_reserve_health;
@@ -1113,12 +1113,11 @@ static void DrawStatusClassic(Surface s) {
   for (int i = 0; i < kSmItemCount; i++) DrawClassicItem(s, false, i);
   const Rect hr = StatusHelpRect();
   UiDrawBoxLabel(s, hr, COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(hr), "?");
-  static const int8_t kSuit[1][2] = { { 31, -11 } }, kMisc[2][2] = { { 12, 12 }, { 19, 0 } }, kBoots[2][2] = { { 8, -8 }, { 5, 0 } },
-                      kBeam[2][2] = { { -10, 10 }, { -12, 0 } };
-  UiClassic_Callout(s, kSuit, 140, 91, 1);
-  UiClassic_Callout(s, kMisc, 140, 106, 2);
-  UiClassic_Callout(s, kBoots, 158, 190, 2);
-  UiClassic_Callout(s, kBeam, 120, 131, 2);
+  static const int8_t kRight[1][2] = { { 1, 0 } }, kBoots[1][2] = { { 1, -1 } }, kBeam[2][2] = { { -6, 6 }, { -3, 0 } };
+  UiClassic_Callout(s, kRight, 170, 87, 1);    // SUIT
+  UiClassic_Callout(s, kRight, 170, 119, 1);   // MISC.
+  UiClassic_Callout(s, kBoots, 170, 174, 1);
+  UiClassic_Callout(s, kBeam, 107, 127, 2);
 
   // Where and how long, on the grid.
   const int py = ClassicPlaceY();

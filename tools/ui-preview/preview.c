@@ -178,6 +178,13 @@ static bool ClassicShots(void) {
   samus_missiles = samus_max_missiles = 230, samus_super_missiles = samus_max_super_missiles = 50;
   collected_items = equipped_items = 0xF32F, collected_beams = equipped_beams = 0x100F, hud_item_index = 4;
   Shot("classic: status, everything");
+  for (int i = 0; i < 4; i++) {      // the four wireframes: Varia or Gravity's shoulders, Hi-Jump's boots
+    char what[48];
+    equipped_items = (i & 1 ? 0x100 : 0) | (i & 2 ? 1 : 0);
+    snprintf(what, sizeof(what), "classic: status, wireframe %d", i + 1);
+    Shot(what);
+  }
+  equipped_items = 0xF32F;
   SmMap_DebugCycle(2), SmMap_DebugCycle(3), SmMap_DebugCycle(3);
 #if DEBUG_TOOLS
   Tap(172 + 5, 202 + 5);             // GOD

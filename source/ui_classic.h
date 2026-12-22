@@ -22,8 +22,8 @@ int UiClassic_SmallText(Surface s, int x, int y, uint32_t c, const char *str);
 typedef enum { kChipOn, kChipOff, kChipMissing } ChipState;
 void UiClassic_Chip(Surface s, Rect r, const char *name, ChipState state, bool pressed);
 
-// Samus in wireframe, 64x136 at (x, y), in the suit and boots of `equipped` (equipped_items).
+// Samus in wireframe with the white lines to the panels, 64x136 at (x, y), in the suit and boots of `equipped` (equipped_items).
 void UiClassic_Samus(Surface s, int x, int y, unsigned equipped);
 
-// The white lines from a point of the wireframe to its panel, with a dot at the start.
+// The rest of a white line, from where it leaves the wireframe to its panel.
 void UiClassic_Callout(Surface s, const int8_t (*step)[2], int x, int y, int steps);

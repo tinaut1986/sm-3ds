@@ -225,8 +225,8 @@ void UiClassic_Samus(Surface s, int x, int y, unsigned equipped) {
     for (int i = 0; i < 8 * 17; i++) {
       uint16_t px[64];
       SmMap_TilePixels(map[i], px);
-      for (int k = 0; k < 64; k++)   // green only: the white lines go to where the panels are on the SNES
-        if (px[k] && (px[k] >> 5 & 31) > 20 && (px[k] & 31) < 24)
+      for (int k = 0; k < 64; k++)   // the white lines too: the drawing has nothing under them
+        if (px[k] & 0x7FFF)
           pic[((i & 7) * 8 + (k & 7)) * kH + (i >> 3) * 8 + (k >> 3)] = Color555(px[k]);
     }
   }
@@ -238,7 +238,7 @@ void UiClassic_Samus(Surface s, int x, int y, unsigned equipped) {
 }
 
 void UiClassic_Callout(Surface s, const int8_t (*step)[2], int x, int y, int steps) {
-  UiFillRect(s, x - 1, y - 1, 3, 3, COL_TEXT);
+  Dot(s, x, y, COL_TEXT);
   for (int i = 0; i < steps; i++) {
     const int dx = step[i][0], dy = step[i][1];
     const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, n = ax > ay ? ax : ay;
