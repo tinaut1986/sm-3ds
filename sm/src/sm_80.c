@@ -644,7 +644,19 @@ uint8 HasQueuedMusic(void) {  // 0x808EF4
   return 1;
 }
 
+uint8 (*g_rtl_music_hook)(uint8 bank, uint8 track, bool resync);   // 3DS port, see sm_rtl.h
+volatile bool g_rtl_music_resync;
+
+static uint8 RtlMusicTrack(uint8 track, bool resync) {
+  return g_rtl_music_hook ? g_rtl_music_hook(music_data_index, track, resync) : resync ? kRtlMusicKeep : track;
+}
+
 void HandleMusicQueue(void) {  // 0x808F0C
+  if (g_rtl_music_resync) {
+    g_rtl_music_resync = false;
+    const uint8 track = RtlMusicTrack(cur_music_track & 0x7F, true);
+    if (track != kRtlMusicKeep) RtlApuWrite(APUI00, track);
+  }
   bool v0 = music_timer-- == 1;
   if ((music_timer & 0x8000) == 0) {
     if (!v0)
@@ -652,6 +664,7 @@ void HandleMusicQueue(void) {  // 0x808F0C
     if ((music_entry & 0x8000) != 0) {
       music_data_index = (uint8)music_entry;
       cur_music_track = -1;
+      RtlMusicTrack(0, false);   // 3DS port: a new bank stops the song, the frontend's too
       APU_UploadBank(Load24((LongPtr *)((uint8 *)&kMusicPointers + (uint8)music_entry)));
       cur_music_track = 0;
       int v5 = music_queue_read_pos;
@@ -663,7 +676,7 @@ void HandleMusicQueue(void) {  // 0x808F0C
     }
     uint8 v1 = music_entry & 0x7F;
     music_track_index = music_entry & 0x7F;
-    RtlApuWrite(APUI00, music_entry & 0x7F);
+    RtlApuWrite(APUI00, RtlMusicTrack(music_entry & 0x7F, false));
     cur_music_track = v1;
     sound_handler_downtime = 8;
     int v2 = music_queue_read_pos;

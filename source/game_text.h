@@ -16,6 +16,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 void GameText_Init(void);
 
@@ -34,6 +35,11 @@ void GameTextScreens_PutBack(void);
 
 // VRAM was replaced wholesale (a loaded state, a reset): forget the characters to put back.
 void GameText_Forget(void);
+
+// `text` (upper case, UTF-8) in the small font the translated pause screen is drawn with, set pixels as 1:
+// 8 rows, the letters on rows 1-6, their accents above. Returns its width.
+enum { kGameTextSmallW = 128 };
+int GameText_Small(const char *text, uint8_t px[8][kGameTextSmallW]);
 
 // Every key of the language files these texts look up (tools/lang-check writes the template from
 // them and checks a file against them): `fn` is called with the section, the key (the English)

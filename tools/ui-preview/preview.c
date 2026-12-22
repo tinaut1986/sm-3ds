@@ -82,15 +82,15 @@ static void TapTab(int slot) { Tap(4 + slot * 34 + 15, 12); }
 
 // The OPTIONS list (OptLayout in bottom_ui.c) scrolled to its top or its end by a drag, and a point in
 // each cell there.
-static void OptTop(void) {   // two drags too: the list is longer than one drag
-  for (int i = 0; i < 2; i++) BottomUi_TouchDown(160, 40), BottomUi_TouchMove(160, 239), BottomUi_TouchUp();
+static void OptTop(void) {   // three drags too: the list is longer than two
+  for (int i = 0; i < 3; i++) BottomUi_TouchDown(160, 40), BottomUi_TouchMove(160, 239), BottomUi_TouchUp();
 }
-static void OptEnd(void) {   // the list ends at y 204: two drags reach its end
-  for (int i = 0; i < 2; i++) BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 30), BottomUi_TouchUp();
+static void OptEnd(void) {   // the list ends at y 204: three drags reach its end
+  for (int i = 0; i < 3; i++) BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 30), BottomUi_TouchUp();
 }
-// SCREEN and PLAY where they were before the SOUND group (#67): the list scrolled 86 px from its top (the
-// drag starts on HUD, not on a bar).
-static void OptScreen(void) { OptTop(), BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 114), BottomUi_TouchUp(); }
+// SCREEN and PLAY where they were before the SOUND group (#67): the list scrolled 120 px from its top (the
+// drag starts below SOUND, not on a bar).
+static void OptScreen(void) { OptTop(), BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 80), BottomUi_TouchUp(); }
 enum { kOptLanguageX = 20, kOptSpoilersX = 95, kOptGeneralY = 55 };   // at the top
 enum { kOptAudioX = 40, kOptSoundY = 110, kOptSound2Y = 144 };          // at the top: AUDIO | VOLUME, MUSIC | EFFECTS
 enum { kOptVolumeBarX = 166, kOptMusicBarX = 14, kOptSfxBarX = 166, kOptSliderW = 101 };   // a bar's 0 %, its length
@@ -100,6 +100,135 @@ enum { kOptFpsX = 20, kOptFramesX = 95, kOptScreen2Y = 140 };
 enum { kOptControlsX = 40, kOptHelpX = 140, kOptAutoBombX = 200, kOptPlayY = 192 };
 enum { kOptChargeX = 200, kOptReduxHelpX = 290, kOptChargeEndY = 50 };   // at the end: REDUX (beside AUTO SPACE JUMP) and its "?"
 enum { kOptUpdateX = 20, kOptChannelX = 95, kOptUpdatesX = 170, kOptNotesX = 245, kOptUpdatesY = 100, kOptResetY = 152 };
+
+enum { kOptThemeX = 180 };                                              // at the top, in GENERAL
+
+// OPTIONS -> THEME: CLASSIC, then the same tabs and windows as above in it. Its list starts 9 px lower (and
+// ends 2 px higher); STATUS and MAP have their own places.
+static bool ClassicShots(void) {
+  enum { kDy = 9, kEndDy = -2 };
+  extern UpdPrompt g_preview_upd_prompt;
+  extern UpdState g_preview_upd_state;
+  extern bool g_preview_ra_toast;
+  UiLang_Set(kLangEn);
+  TapTab(kOptions);
+  OptTop();
+  Tap(kOptThemeX, kOptGeneralY);
+  if (!UiClassic()) { fprintf(stderr, "THEME did not change\n"); return false; }
+  for (int lang = 0; lang < UiLang_Count(); lang++) {
+    UiLang_Set(lang);
+    char what[80];
+#define CSHOT(name) (snprintf(what, sizeof(what), "classic: %s, %s", name, UiLang_Name(g_ui_lang)), Shot(what))
+    TapTab(kStatus);
+    CSHOT("status");
+    Tap(270, 182);                     // "?"
+    CSHOT("status help window");
+    Tap(160, 222);
+    TapTab(kMap);
+    CSHOT("map");
+    Tap(200, 205);                     // zoom 2X
+    CSHOT("map, zoom 2X");
+    Tap(140, 205);                     // the items box
+    CSHOT("items window");
+    Tap(160, 220);
+    Tap(200, 205), Tap(200, 205);      // back to 1X
+    TapTab(kStates);
+    CSHOT("states");
+    Tap(150, 46 + 5);
+    CSHOT("state window");
+    Tap(12 + 2 * 76 + 5, 198 + 5);     // DELETE: armed
+    CSHOT("state window, delete armed");
+    Tap(12 + 3 * 76 + 5, 198 + 5);
+    TapTab(kAchievements);
+    g_preview_ra_toast = true;
+    CSHOT("achievements, unlock notice");
+    g_preview_ra_toast = false;
+    Tap(150, 106 + 2 * 34 + 10);
+    CSHOT("achievement window");
+    Tap(160, 220);
+    TapTab(kOptions);
+    OptTop();
+    CSHOT("options, the top");
+    OptScreen();
+    Tap(kOptAutoBombX, kOptPlayY + kDy), Tap(kOptAutoBombX, kOptPlayY + kDy);
+    CSHOT("options, the middle");
+    Tap(kOptHelpX, kOptPlayY + kDy);
+    CSHOT("controls window");
+    Tap(260, 220);
+    OptEnd();
+    CSHOT("options, the end");
+    Tap(kOptReduxHelpX, kOptChargeEndY + kEndDy);
+    CSHOT("redux window");
+    Tap(160, 222);
+    Tap(160, kOptResetY + kEndDy);
+    CSHOT("reset window");
+    Tap(216, 148);
+    g_preview_upd_state = UPD_AVAILABLE, g_preview_upd_prompt = UPD_PROMPT_ASK_INSTALL;
+    CSHOT("update prompt");
+    Tap(160, 176);
+    CSHOT("what's new");
+    Tap(160, 220);
+    g_preview_upd_state = UPD_IDLE, g_preview_upd_prompt = UPD_PROMPT_NONE;
+  }
+  // STATUS at its fullest, and nearly empty with little energy; SPOILERS on in the second.
+  UiLang_Set(kLangEn);
+  TapTab(kStatus);
+  const uint16 items = collected_items, on = equipped_items, beams = collected_beams, beams_on = equipped_beams;
+  samus_health = 1234, samus_max_health = 1499, samus_reserve_health = 350, samus_max_reserve_health = 400, reserve_health_mode = 2;
+  samus_missiles = samus_max_missiles = 230, samus_super_missiles = samus_max_super_missiles = 50;
+  collected_items = equipped_items = 0xF32F, collected_beams = equipped_beams = 0x100F, hud_item_index = 4;
+  Shot("classic: status, everything");
+  for (int i = 0; i < 4; i++) {      // the four wireframes: Varia or Gravity's shoulders, Hi-Jump's boots
+    char what[48];
+    equipped_items = (i & 1 ? 0x100 : 0) | (i & 2 ? 1 : 0);
+    snprintf(what, sizeof(what), "classic: status, wireframe %d", i + 1);
+    Shot(what);
+  }
+  equipped_items = 0xF32F;
+  SmMap_DebugCycle(2), SmMap_DebugCycle(3), SmMap_DebugCycle(3);
+#if DEBUG_TOOLS
+  Tap(172 + 5, 202 + 5);             // GOD
+  Tap(172 + 3 * 35 + 5, 202 + 5);    // FN
+  Shot("classic: status, GOD and FN on");
+  Tap(172 + 5, 202 + 5), Tap(172 + 3 * 35 + 5, 202 + 5);
+#endif
+  collected_items = 0x0004, equipped_items = 0, collected_beams = equipped_beams = 0, hud_item_index = 0;
+  samus_health = 25, samus_max_health = 99, samus_max_reserve_health = samus_reserve_health = 0;
+  samus_missiles = samus_max_missiles = samus_super_missiles = samus_max_super_missiles = samus_power_bombs = samus_max_power_bombs = 0;
+  g_gameplay = true;
+  Shot("classic: status, nothing yet, low energy");
+  samus_health = 50;
+  TapTab(kOptions);
+  OptTop();
+  Tap(kOptSpoilersX, kOptGeneralY + kDy);
+  TapTab(kStatus);
+  Shot("classic: status, nothing yet, SPOILERS on, energy under 60");
+  TapTab(kMap);
+  area_index = 3;
+  Shot("classic: map, SPOILERS on, Wrecked Ship");
+  Tap(2 + 2 * 45 + 5, 190);          // Norfair, every cell shown
+  Shot("classic: map, Norfair");
+  area_index = 0;
+  g_gameplay = false;
+#if DEBUG_TOOLS
+  Tap(100, 100);
+  Shot("classic: map, a room picked");
+  TapTab(kDebug);
+  Shot("classic: debug");
+  Tap(160, 210);
+  Shot("classic: debug tools");
+  Tap(16 + 5, 44 + 5);               // SCREEN DUMP: asks what is wrong first
+  Shot("classic: report window");
+  Tap(164 + 5, 182 + 5);             // CANCEL
+#endif
+  collected_items = items, equipped_items = on, collected_beams = beams, equipped_beams = beams_on;
+  TapTab(kOptions);
+  OptTop();
+  Tap(kOptThemeX, kOptGeneralY + kDy);   // and back to the port's own
+  if (UiClassic()) { fprintf(stderr, "THEME did not change back\n"); return false; }
+  Shot("options, the port's own look again");
+  return true;
+}
 
 int main(int argc, char **argv) {
   if (!SnesInit(argv[1])) { fprintf(stderr, "cannot load %s\n", argv[1]); return 1; }
@@ -476,6 +605,8 @@ int main(int argc, char **argv) {
     Shot(what);
     Tap(160, 220);
   }
+  // The CLASSIC look (OPTIONS -> THEME): every tab and window in every language, English first.
+  if (!ClassicShots()) return 1;
   // The intro's skip hint and choice (intro_skip.h) as the top screen shows them, over a grey picture:
   // promptNN.ppm, 400 x 240, in English and in every UI language.
   for (int lang = 0; lang < UiLang_Count(); lang++) {

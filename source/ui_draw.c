@@ -83,16 +83,32 @@ void UiDraw_PresentRect(gfxScreen_t screen, Rect r) {
   }
 }
 
-static int g_clip_y0, g_clip_y1 = 1 << 30;
+#define X(name, port, classic) port,
+static const UiPalette kPort = { UI_COLORS(X) };
+#undef X
+#define X(name, port, classic) classic,
+static const UiPalette kClassic = { UI_COLORS(X) };
+#undef X
+const UiPalette *g_ui_colors = &kPort;
+UiTheme g_ui_theme = kThemePort;
+
+void UiTheme_Set(UiTheme theme) {
+  g_ui_theme = theme;
+  g_ui_colors = theme == kThemeClassic ? &kClassic : &kPort;
+}
+
+static int g_clip_y0, g_clip_y1 = 1 << 30, g_clip_x0, g_clip_x1 = 1 << 30;
 
 void UiClipY(int y0, int y1) { g_clip_y0 = y0, g_clip_y1 = y1; }
-void UiNoClip(void) { UiClipY(0, 1 << 30); }
+void UiClipX(int x0, int x1) { g_clip_x0 = x0, g_clip_x1 = x1; }
+void UiNoClip(void) { UiClipY(0, 1 << 30), UiClipX(0, 1 << 30); }
 
 void UiFillRect(Surface s, int x, int y, int w, int h, uint32_t c) {
   const int top = g_clip_y0 > 0 ? g_clip_y0 : 0, bottom = g_clip_y1 < s.h ? g_clip_y1 : s.h;
-  if (x < 0) { w += x; x = 0; }
+  const int left = g_clip_x0 > 0 ? g_clip_x0 : 0, right = g_clip_x1 < s.w ? g_clip_x1 : s.w;
+  if (x < left) { w -= left - x; x = left; }
   if (y < top) { h -= top - y; y = top; }
-  if (x + w > s.w) w = s.w - x;
+  if (x + w > right) w = right - x;
   if (y + h > bottom) h = bottom - y;
   for (int xx = x; xx < x + w; xx++) {
     uint32_t *col = s.px + xx * s.h + (s.h - 1 - y);
@@ -184,23 +200,83 @@ void UiDrawTextf(Surface s, int x, int y, uint32_t c, const char *fmt, ...) {
   UiDrawText(s, x, y, 1, c, buf);
 }
 
+// CLASSIC: black on a bright body (the orange and red buttons), what was asked for on the others.
+static uint32_t InkOn(uint32_t body, uint32_t ink) {
+  const unsigned r = body >> 24, g = body >> 16 & 0xFF, b = body >> 8 & 0xFF;
+  return UiClassic() && (r > 200 || (r * 3 + g * 6 + b) / 10 > 110) ? RGB(0, 0, 0) : ink;
+}
+
 void UiDrawButton(Surface s, Rect r, uint32_t bg, const char *label) {
+  if (UiClassic()) {
+    UiDrawBoxLabel(s, r, bg, bg == COL_ON || bg == COL_TAB_ON ? COL_ON_EDGE : COL_BOX_EDGE, COL_TEXT, false, label);
+    return;
+  }
   UiFillRect(s, r.x, r.y, r.w, r.h, bg);
   UiDrawText(s, r.x + (r.w - UiTextWidth(label, 1)) / 2, r.y + (r.h - kUiGlyphH) / 2, 1, COL_TEXT, label);
 }
 
+// The outline of `r`, `k` px in, with its corners cut by `cut` px.
+static void DrawPipeLine(Surface s, Rect r, int k, int cut, uint32_t c) {
+  const int x0 = r.x + k, y0 = r.y + k, x1 = r.x + r.w - 1 - k, y1 = r.y + r.h - 1 - k;
+  UiFillRect(s, x0 + cut, y0, x1 - x0 + 1 - 2 * cut, 1, c);
+  UiFillRect(s, x0 + cut, y1, x1 - x0 + 1 - 2 * cut, 1, c);
+  UiFillRect(s, x0, y0 + cut, 1, y1 - y0 + 1 - 2 * cut, c);
+  UiFillRect(s, x1, y0 + cut, 1, y1 - y0 + 1 - 2 * cut, c);
+  for (int i = 1; i < cut; i++) {
+    UiFillRect(s, x0 + i, y0 + cut - i, 1, 1, c), UiFillRect(s, x1 - i, y0 + cut - i, 1, 1, c);
+    UiFillRect(s, x0 + i, y1 - cut + i, 1, 1, c), UiFillRect(s, x1 - i, y1 - cut + i, 1, 1, c);
+  }
+}
+
+void UiDrawPanel(Surface s, Rect r) {
+  UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, COL_BG);
+  DrawPipeLine(s, r, 0, 2, COL_FAINT);
+  DrawPipeLine(s, r, 1, 2, COL_CELL_EDGE);
+  DrawPipeLine(s, r, 2, 1, COL_FAINT);
+}
+
+void UiDrawWindow(Surface s, Rect r, bool gold) {
+  if (UiClassic()) {   // the pause screen's big frame: grey, light, white, grey
+    static const uint32_t kPipe[4] = { RGB(99, 99, 99), RGB(189, 189, 189), RGB(255, 255, 255), RGB(99, 99, 99) };
+    if (r.w >= 300 && r.w < 310) r.x = 5, r.w = 310;   // the pipe is thicker than the port's line: clear of the buttons inside
+    UiFillRect(s, r.x, r.y, r.w, r.h, COL_BG);
+    for (int k = 0; k < 4; k++) DrawPipeLine(s, r, k, k < 3 ? 3 : 2, kPipe[k]);
+    return;
+  }
+  const int edge = gold ? 2 : 1;
+  UiFillRect(s, r.x, r.y, r.w, r.h, gold ? COL_TITLE : COL_MODAL_EDGE);
+  UiFillRect(s, r.x + edge, r.y + edge, r.w - 2 * edge, r.h - 2 * edge, gold ? COL_SHEET : COL_MODAL);
+}
+
+void UiDrawScroll(Surface s, int x, int y, int w, int h, int thumb_y, int thumb_h) {
+  UiFillRect(s, x, y, w, h, COL_SCROLL);
+  UiFillRect(s, x, thumb_y, w, thumb_h, COL_SCROLL_THUMB);
+}
+
 void UiDrawBox(Surface s, Rect r, uint32_t body, uint32_t border, bool pressed) {
+  if (UiClassic() && border == COL_CELL_EDGE) {
+    UiDrawPanel(s, r);
+    if (pressed) UiFillRect(s, r.x + 3, r.y + 3, r.w - 6, r.h - 6, COL_BTN);
+    return;
+  }
   if (pressed) {
     body = COL_PRESSED;
-    border = RGB(210, 235, 255);
+    border = COL_PRESSED_EDGE;
+  }
+  if (UiClassic()) {   // a light rim, then the border (purple when it is on)
+    UiFillRect(s, r.x, r.y, r.w, r.h, RGB(189, 189, 189));
+    UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, border);
+    UiFillRect(s, r.x + 2, r.y + 2, r.w - 4, r.h - 4, body);
+    return;
   }
   UiFillRect(s, r.x, r.y, r.w, r.h, border);
   UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, body);
-  UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, 1, pressed ? border : RGB(90, 130, 180));
+  UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, 1, pressed ? border : COL_BEVEL);
 }
 
 void UiDrawBoxLabel(Surface s, Rect r, uint32_t body, uint32_t border, uint32_t text, bool pressed, const char *label) {
   UiDrawBox(s, r, body, border, pressed);
+  if (border != COL_CELL_EDGE) text = InkOn(pressed ? COL_PRESSED : body, text);
   UiDrawText(s, r.x + (r.w - UiTextWidth(label, 1)) / 2, r.y + (r.h - kUiGlyphH) / 2 + (pressed ? 1 : 0), 1, text, label);
 }
 

@@ -632,6 +632,8 @@ static int TinyText(const char *text, int rows, uint8_t px[8][128], int y0, uint
   return w > 0 ? w - 1 : 0;
 }
 
+int GameText_Small(const char *text, uint8_t px[8][kGameTextSmallW]) { return TinyText(text, 6, px, 1, 1); }
+
 static void TranslateWordRuns(const WordStyle *st, const char *section, const WordRun *runs, int count, uint8_t pen) {
   if (!UiLang_Translated()) return;
   const int cells_total = 0x400 * st->pages;

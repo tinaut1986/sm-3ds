@@ -245,6 +245,14 @@ extern RtlHudSelect g_rtl_hud_select;
 // the landing on Zebes, saved so). Cleared when taken; ignored in any other game state.
 enum { kRtlIntroSkipNone, kRtlIntroSkipCeres, kRtlIntroSkipZebes };
 extern int g_rtl_intro_skip;
+// 3DS port: songs played by the frontend instead of the sound driver (source/msu_music.c). Asked with the music
+// bank loaded (music_data_index) and the track the game wants (0 = stop); returns the track the driver gets instead
+// (0: the frontend plays it), or kRtlMusicKeep to leave the driver as it is. NULL: always the driver.
+// g_rtl_music_resync asks for the hook again with the song the game is on (`resync`): a save state or a reset
+// (set by RtlRestoreMusicAfterLoad_Locked), or the frontend's option changed.
+enum { kRtlMusicKeep = 255 };
+extern uint8 (*g_rtl_music_hook)(uint8 bank, uint8 track, bool resync);
+extern volatile bool g_rtl_music_resync;
 // 3DS port, an option (OPTIONS -> PLAY -> CHARGE PULLS DROPS, off by default): while the charge beam charges, the
 // health and ammo enemies drop that are near Samus fly to her and are picked up as if touched.
 extern bool g_rtl_charge_pull;
