@@ -32,6 +32,7 @@
 #include "states_store.h"
 #include "ui_lang.h"
 #include "retro_ach.h"
+#include "msu_music.h"
 
 #define SCREEN_W 320
 #define SCREEN_H 240
@@ -1657,7 +1658,7 @@ void BottomUi_GameReset(void) {
 
 typedef enum {
   OPT_PACING, OPT_AUDIO, OPT_FPS, OPT_LANGUAGE, OPT_DISPLAY, OPT_WIDE, OPT_AUTO_UPDATE, OPT_CHANNEL,
-  OPT_UPDATES, OPT_HUD, OPT_NOTES, OPT_SPOILERS, OPT_CONTROLS, OPT_AUTO_BOMB, OPT_CHARGE_PULL, OPT_AUTO_RUN, OPT_HUD_SPREAD, OPT_HEAVY, OPT_AIR_SPIN, OPT_AUTO_SPACE, OPT_REDUX, OPT_VOLUME, OPT_MUSIC, OPT_SFX, OPT_THEME, OPT_RESET, OPT_COUNT
+  OPT_UPDATES, OPT_HUD, OPT_NOTES, OPT_SPOILERS, OPT_CONTROLS, OPT_AUTO_BOMB, OPT_CHARGE_PULL, OPT_AUTO_RUN, OPT_HUD_SPREAD, OPT_HEAVY, OPT_AIR_SPIN, OPT_AUTO_SPACE, OPT_REDUX, OPT_VOLUME, OPT_MUSIC, OPT_SFX, OPT_MSU, OPT_THEME, OPT_RESET, OPT_COUNT
 } OptCell;
 
 enum {
@@ -1680,7 +1681,7 @@ enum {
 typedef struct { OptCell cell; bool full; } OptItem;
 static const struct { UiStr title; OptItem items[8]; int n; } kOptGroups[] = {
   { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false }, { OPT_THEME, false } }, 3 },
-  { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true } }, 4 },
+  { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true }, { OPT_MSU, true } }, 5 },
   { kStrOptScreen, { { OPT_DISPLAY, false }, { OPT_WIDE, false }, { OPT_HUD, true }, { OPT_FPS, false }, { OPT_PACING, false }, { OPT_HUD_SPREAD, true } }, 6 },
   { kStrOptPlay, { { OPT_CONTROLS, true }, { OPT_AUTO_BOMB, true }, { OPT_CHARGE_PULL, true }, { OPT_AUTO_RUN, true }, { OPT_HEAVY, true }, { OPT_AIR_SPIN, true }, { OPT_AUTO_SPACE, true }, { OPT_REDUX, true } }, 8 },
   { kStrOptUpdates, { { OPT_AUTO_UPDATE, false }, { OPT_CHANNEL, false }, { OPT_UPDATES, false }, { OPT_NOTES, false } }, 4 },
@@ -1699,7 +1700,7 @@ static const UiStr kOptInfo[OPT_COUNT + 1] = {
   [OPT_HUD] = kStrOptInfoHud, [OPT_NOTES] = kStrOptInfoNotes, [OPT_SPOILERS] = kStrOptInfoSpoilers,
   [OPT_CONTROLS] = kStrOptInfoControls, [OPT_AUTO_BOMB] = kStrOptInfoAutoBomb, [OPT_CHARGE_PULL] = kStrOptInfoChargePull, [OPT_AUTO_RUN] = kStrOptInfoAutoRun,
   [OPT_HUD_SPREAD] = kStrOptInfoHudSpread, [OPT_HEAVY] = kStrOptInfoHeavy, [OPT_AIR_SPIN] = kStrOptInfoAirSpin, [OPT_AUTO_SPACE] = kStrOptInfoAutoSpace, [OPT_REDUX] = kStrOptInfoRedux,
-  [OPT_VOLUME] = kStrOptInfoVolume, [OPT_MUSIC] = kStrOptInfoMusic, [OPT_SFX] = kStrOptInfoSfx, [OPT_THEME] = kStrOptInfoTheme,
+  [OPT_VOLUME] = kStrOptInfoVolume, [OPT_MUSIC] = kStrOptInfoMusic, [OPT_SFX] = kStrOptInfoSfx, [OPT_MSU] = kStrOptInfoMsu, [OPT_THEME] = kStrOptInfoTheme,
   [OPT_RESET] = kStrOptInfoReset, [kOptHelpInfo] = kStrOptInfoHelp,
 };
 // slider: the kOptSliders cell the touch went down on (-1 none); sliding: it moved sideways and drags the value.
@@ -1783,7 +1784,7 @@ static void DrawOptCell(Surface s, Rect r, const char *label, const char *value,
   if (UiClassic()) {   // a panel, the value as the pause screen's items: orange, or grey for an option that is off
     UiDrawBox(s, r, COL_CELL, COL_CELL_EDGE, Pressed(r));
     UiDrawText(s, r.x + 6, r.y + 5, 1, COL_TEXT, label);
-    if (*value) UiFillRect(s, r.x + 4, r.y + 15, r.w - 8, 11, value_col == COL_DIM ? RGB(107, 107, 107) : COL_ON);
+    if (*value) UiFillRect(s, r.x + 4, r.y + 15, r.w - 8, 11, value_col == COL_DIM ? RGB(107, 107, 107) : value_col == COL_WARN ? COL_WARN : COL_ON);
     UiDrawText(s, r.x + 6, r.y + 17, 1, RGB(0, 0, 0), value);
     return;
   }
@@ -1905,6 +1906,10 @@ static void DrawOptions(Surface s) {
   const Rect ar = OptRect(OPT_AUDIO);
   DrawOptCell(s, ar, Tr(kStrAudio), Tr(g_ui.audio_on ? kStrOn : kStrOff), g_ui.audio_on ? COL_GOOD : COL_DIM);
   DrawSpeaker(s, ar.x + ar.w - 14, ar.y + 20, g_ui.audio_on, UiClassic() ? RGB(0, 0, 0) : g_ui.audio_on ? COL_GOOD : COL_DIM);
+  // MSU-1 MUSIC (msu_music.h): the songs of a pack on the SD card; on without one, it says so.
+  const bool msu = MsuMusic_On(), msu_files = MsuMusic_SongCount() > 0;
+  DrawOptCell(s, OptRect(OPT_MSU), Tr(kStrMsu), Tr(!msu ? kStrOff : msu_files ? kStrOn : kStrMsuNoFiles),
+              !msu ? COL_DIM : msu_files ? COL_GOOD : COL_WARN);
   // CONTROLS, and beside it "?": what each button does in both schemes (MODAL_CONTROLS).
   DrawOptCell(s, ControlsCellRect(), Tr(kStrControls), Tr(ModernControls_On() ? kStrModern : kStrClassic), COL_GOOD);
   UiDrawBoxLabel(s, ControlsHelpRect(), COL_CELL, COL_CELL_EDGE, COL_ACCENT, Pressed(ControlsHelpRect()), "?");
@@ -2017,6 +2022,7 @@ static void OptionsTap(int x, int y) {
       if (g_ui.pacing == kPaceNoSkip) Toast(Tr(kStrFrameSkipOffToast));
       break;
     case OPT_AUDIO: g_ui.audio_on = !g_ui.audio_on; break;
+    case OPT_MSU: MsuMusic_Set(!MsuMusic_On()); break;
     case OPT_FPS: g_ui.fps_overlay = (g_ui.fps_overlay + 1) % 5; break;
     case OPT_DISPLAY: g_ui.pixel_perfect = !g_ui.pixel_perfect; break;
     case OPT_WIDE: g_ui.wide = !g_ui.wide; break;
@@ -3480,7 +3486,7 @@ static void DrawUnlockNotice(Surface s) {
 
 typedef struct {
   int tab, pacing, audio, fps_overlay, pixel_perfect, wide, language, map_zoom, auto_update, update_beta, hud_hide, spoilers,
-      controls, missile, auto_bomb, charge_pull, auto_run, hud_spread, heavy, air_spin, auto_space, redux, volume, music_volume, sfx_volume, theme;
+      controls, missile, auto_bomb, charge_pull, auto_run, hud_spread, heavy, air_spin, auto_space, redux, volume, music_volume, sfx_volume, msu, theme;
   unsigned mapping;   // ModernControls_MappingKey
   unsigned classic[kClassicButtons];   // the original scheme's buttons (GameSettings_Buttons), all 0 while there is no setting
   int icon_cancel, moon_walk;          // the game's special settings (GameSettings_*), 0 while there is no setting
@@ -3492,7 +3498,7 @@ static SavedOptions CurrentOptions(void) {
   SavedOptions o = { g_tab, g_ui.pacing, g_ui.audio_on, g_ui.fps_overlay,
                      g_ui.pixel_perfect, g_ui.wide, g_ui_lang, g_map_zoom, g_ui.auto_update, g_ui.update_beta, g_ui.hud_auto_hide,
                      g_show_spoilers, ModernControls_On(), ModernControls_Missile(), AutoBomb_On(), g_rtl_charge_pull, AutoRun_On(), g_ui.hud_spread, g_rtl_heavy_physics, g_rtl_air_spin, g_rtl_auto_space_jump, g_rtl_redux,
-                     g_ui.volume, g_ui.music_volume, g_ui.sfx_volume, g_ui_theme, ModernControls_MappingKey(),
+                     g_ui.volume, g_ui.music_volume, g_ui.sfx_volume, MsuMusic_On(), g_ui_theme, ModernControls_MappingKey(),
                      { 0 }, 0, 0, g_debug_log, g_debug_log_direct, g_debug_ftp };
   if (GameSettings_Have()) {
     uint16_t b[kClassicButtons];
@@ -3513,11 +3519,11 @@ static void SaveConfig(void) {
   fprintf(f, "# Super Metroid 3DS options (written by the bottom screen)\n");
   fprintf(f, "tab=%d\npacing=%d\naudio=%d\nfps_overlay=%d\npixel_perfect=%d\nwide=%d\n"
           "language=%s\nmap_zoom=%d\nauto_update=%d\nupdate_beta=%d\nhud_auto_hide=%d\nspoilers=%d\ncontrols=%s\nmodern_missile=%d\nauto_bomb_jump=%d\ncharge_pull=%d\nauto_run=%d\nhud_spread=%d\nheavy_physics=%d\nair_spin=%d\nauto_space_jump=%d\nredux=%d\n"
-          "volume=%d\nmusic_volume=%d\nsfx_volume=%d\ntheme=%s\n",
+          "volume=%d\nmusic_volume=%d\nsfx_volume=%d\nmsu_music=%d\ntheme=%s\n",
           o.tab, o.pacing, o.audio, o.fps_overlay, o.pixel_perfect, o.wide,
           UiLang_Code(o.language), o.map_zoom, o.auto_update, o.update_beta, o.hud_hide, o.spoilers,
           o.controls ? "modern" : "classic", o.missile, o.auto_bomb, o.charge_pull, o.auto_run, o.hud_spread, o.heavy, o.air_spin, o.auto_space, o.redux,
-          o.volume, o.music_volume, o.sfx_volume, o.theme == kThemeClassic ? "classic" : "modern");
+          o.volume, o.music_volume, o.sfx_volume, o.msu, o.theme == kThemeClassic ? "classic" : "modern");
   // The modern buttons: each action's face button, and the action each weapon rides on (R + that button)
   // or its trigger (ZL, ZR).
   for (int a = 0; a < kModernActions; a++)
@@ -3632,6 +3638,7 @@ static void LoadConfig(void) {
     else if (!strcmp(key, "volume") && v >= 0 && v <= kAudioVolumeMax) g_ui.volume = (int)v;
     else if (!strcmp(key, "music_volume") && v >= 0 && v <= kAudioMixMax) g_ui.music_volume = (int)v;
     else if (!strcmp(key, "sfx_volume") && v >= 0 && v <= kAudioMixMax) g_ui.sfx_volume = (int)v;
+    else if (!strcmp(key, "msu_music")) MsuMusic_Set(v != 0);
     else if (!strcmp(key, "heavy_physics")) g_rtl_heavy_physics = v != 0;
     else if (!strcmp(key, "air_spin")) g_rtl_air_spin = v != 0;
     else if (!strcmp(key, "auto_space_jump")) g_rtl_auto_space_jump = v != 0;

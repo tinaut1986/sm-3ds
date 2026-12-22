@@ -57,6 +57,9 @@ check stereo-depth "0 failed" "$(grep -q ', 0 failed$' "$OUT/stereo-test.log"; e
 echo "audio-gain: the master volume's gain and soft limit (source/audio_gain.c)"
 WORK=$OUT/audio-gain-test "$ROOT/tools/audio-gain-test/run.sh" > "$OUT/audio-gain-test.log" 2>&1 || true
 check audio-gain "0 failed" "$(grep -q ', 0 failed$' "$OUT/audio-gain-test.log"; echo $?)"
+echo "msu-tracks: the MSU-1 packs' song numbers, file names and header (source/msu_tracks.c)"
+WORK=$OUT/msu-tracks-test "$ROOT/tools/msu-tracks-test/run.sh" > "$OUT/msu-tracks-test.log" 2>&1 || true
+check msu-tracks "0 failed" "$(grep -q ', 0 failed$' "$OUT/msu-tracks-test.log"; echo $?)"
 echo "states: the save-state store (list, ids, info, screenshot, removal)"
 WORK=$OUT/states-test "$ROOT/tools/states-test/run.sh" > "$OUT/states-test.log" 2>&1
 check states "states_test: OK" "$(grep -q '^states_test: OK$' "$OUT/states-test.log"; echo $?)"

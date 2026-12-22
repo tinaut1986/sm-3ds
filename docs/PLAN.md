@@ -929,6 +929,16 @@ Lessons from mzm that apply directly:
   held, as in Redux (its patch sets the Y speed; let go and the game ends the rise): checked by the owner. Not planned: Redux's new
   map, HUD colours, difficulty, demos, MSU-1, its Speed Booster. *Done when:* the owner has played with it on and every change
   works as in Redux, with nothing different with it off.
+- [ ] **P4.27** MSU-1 music: the songs of an MSU-1 pack from the SD card (a GBAtemp request, 2026-12). *Spec:* OPTIONS ->
+  SOUND -> MSU-1 MUSIC, on by default (`config.ini` `msu_music`; nothing changes without files); the files are any
+  `*-N.pcm`, N = 1-30 as DarkShock's MSU-1 patch numbers them, in `sdmc:/3ds/Super Metroid 3DS/msu/`. No pack is
+  bundled or linked: they are other people's recordings. `source/msu_tracks.c` (bank and track to song, file names,
+  header; host test `tools/msu-tracks-test`) and `source/msu_music.c` (a reader thread on core 0, one priority step above
+  the game, eight 32 KB blocks in linear memory, NDSP channel 1). The game's music queue asks `g_rtl_music_hook`
+  (`sm_rtl.h`): the driver gets track 0 while the pack plays, and the song itself when there is no file, the file is
+  bad, or the track is ambience, so the effects are always the driver's. After a save state, a reset or the option,
+  `g_rtl_music_resync` settles which of the two plays. *Done when:* the owner has played with a real pack on both
+  consoles: songs change with the rooms, no gaps, right after sleep and HOME.
 
 - [ ] **P4.28** THEME: a second look for the bottom screen (a player's request on GBAtemp: closer to the game's own pause
   screen; the owner asked for it as an option on 2026-12-22). *Spec:* OPTIONS -> GENERAL -> THEME, MODERN (the port's own look,
@@ -970,6 +980,10 @@ Audio off on the 2DS (2026-10-03, WIDE on) changes little: A923 shown 44.3 (46.5
   they have no accents, so the translations use the small font of the translated pause screen (`GameText_Small`). The
   wireframe is decoded once per suit and the grid copied by columns: STATUS is redrawn at every shot, and on the host the
   look costs twice MODERN's drawing (0.12 ms against 0.06); not measured on an Old 3DS.
+- 2026-12-22: P4.27 (MSU-1 music). A second NDSP channel instead of mixing into the S-DSP's output: the DSP resamples
+  44.1 kHz and mixes by itself, so the audio thread (core 1, 30 %) does nothing more. Measured on the 2DS in `AB64` and
+  `E0B5`: work within 0.2 ms with and without, no dropouts, also with the SD card busy (slowest 32 KB read 116 ms,
+  the ring holds 1.5 s). The pack plays at half its level times VOLUME / 200 %, next to the original's.
 - 2026-12-08: HEAVY PHYSICS' Speed Booster jump (a Reddit report: the Grapple Beam could not be reached with the
   option). The Post Crocomire Jump Room's leap from the ramp to the left door needs the height and the air time the
   Speed Booster adds to a jump (`samus_x_extra_run_speed`); the option's gravity (0x3400, the original 0x1C00) took
