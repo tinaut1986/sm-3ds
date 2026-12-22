@@ -40,13 +40,13 @@ typedef enum {
   kStrHud, kStrHudHidden, kStrHudShown,
   kStrWhatsNew, kStrNotesEmpty, kStrUpdFrom,
   kStrUpdsLabel, kStrUpdsCheck, kStrUpdsChecking, kStrUpdsNew, kStrUpdsInstalling, kStrUpdsRestart, kStrUpdsError,
-  kStrSpoilers, kStrArea, kStrMajorShort, kStrTotalShort, kStrUniqueItems, kStrNone,
+  kStrSpoilers, kStrTheme, kStrArea, kStrMajorShort, kStrTotalShort, kStrUniqueItems, kStrNone,
   kStrControls, kStrClassic, kStrModern,
   kStrCtlMove, kStrCtlJump, kStrCtlRun, kStrCtlFire, kStrCtlFireBomb, kStrCtlChoose, kStrCtlCancel, kStrCtlAimUp, kStrCtlAimDown, kStrCtlAimDownLock, kStrCtlPause, kStrCtlMorph, kStrCtlMissile, kStrCtlGrapple, kStrCtlXray, kStrCtlMissileKind, kStrCtlConfigNote, kStrCtlPressButton, kStrCtlMissileNotRun, kStrCtlNoWeaponOnJump, kStrAutoBomb,
-  kStrStHelpTitle, kStrStHelpBoth, kStrStHelpReserve, kStrStHelpEquip, kStrStHelpClassic, kStrStHelpClassicTap, kStrStHelpModern, kStrStHelpModernTap,
+  kStrStHelpTitle, kStrStHelpBoth, kStrStHelpReserve, kStrStHelpEquip, kStrStHelpEquipClassic, kStrStHelpClassic, kStrStHelpClassicTap, kStrStHelpModern, kStrStHelpModernTap,
   kStrRxWorld, kStrRxMoves, kStrRxSpeed, kStrRxWeapons, kStrRxWorld1, kStrRxWorld2, kStrRxWorld3, kStrRxWorld4, kStrRxWorld5, kStrRxWorld6, kStrRxMoves1, kStrRxMoves2, kStrRxMoves3, kStrRxMoves4, kStrRxMoves5, kStrRxSpeed1, kStrRxSpeed2, kStrRxSpeed3, kStrRxWeapons1, kStrRxWeapons2, kStrRxWeapons3, kStrRxWeapons4,
   kStrIntroSkipHint, kStrIntroSkipTitle, kStrIntroSkipCeres, kStrIntroSkipCeresNote, kStrIntroSkipZebes, kStrIntroSkipZebesNote, kStrIntroSkipKeys, kStrChargePull, kStrAutoRun, kStrHudSpread, kStrHeavy, kStrAirSpin, kStrAutoSpace, kStrRedux, kStrVolume, kStrMusic, kStrSfx, kStrOptSound, kStrOptGeneral, kStrOptScreen, kStrOptPlay, kStrOptUpdates,
-  kStrOptInfoNone, kStrOptInfoLanguage, kStrOptInfoAudio, kStrOptInfoSpoilers, kStrOptInfoDisplay, kStrOptInfoView, kStrOptInfoHud, kStrOptInfoFps, kStrOptInfoPacing, kStrOptInfoControls, kStrOptInfoHelp, kStrOptInfoAutoBomb, kStrOptInfoChargePull, kStrOptInfoAutoRun, kStrOptInfoHudSpread, kStrOptInfoHeavy, kStrOptInfoAirSpin, kStrOptInfoAutoSpace, kStrOptInfoRedux, kStrOptInfoVolume, kStrOptInfoMusic, kStrOptInfoSfx, kStrOptInfoAutoUpdate, kStrOptInfoChannel, kStrOptInfoUpdates, kStrOptInfoNotes, kStrOptInfoReset,
+  kStrOptInfoNone, kStrOptInfoLanguage, kStrOptInfoAudio, kStrOptInfoSpoilers, kStrOptInfoTheme, kStrOptInfoDisplay, kStrOptInfoView, kStrOptInfoHud, kStrOptInfoFps, kStrOptInfoPacing, kStrOptInfoControls, kStrOptInfoHelp, kStrOptInfoAutoBomb, kStrOptInfoChargePull, kStrOptInfoAutoRun, kStrOptInfoHudSpread, kStrOptInfoHeavy, kStrOptInfoAirSpin, kStrOptInfoAutoSpace, kStrOptInfoRedux, kStrOptInfoVolume, kStrOptInfoMusic, kStrOptInfoSfx, kStrOptInfoAutoUpdate, kStrOptInfoChannel, kStrOptInfoUpdates, kStrOptInfoNotes, kStrOptInfoReset,
   kStrDspTitle, kStrDspMissing, kStrDspDamaged, kStrDspWhy1, kStrDspWhy2, kStrDspExtract, kStrDspSkip, kStrDspWorking, kStrDspDone, kStrDspFailed,
   kStrCount
 } UiStr;

@@ -25,6 +25,7 @@
 #include "sm_map.h"
 #include "sm_warp.h"
 #include "stereo_depth.h"
+#include "ui_classic.h"
 #include "ui_draw.h"
 #include "updater.h"
 #include "sm_wide.h"
@@ -133,12 +134,12 @@ static void DrawDevFtp(Surface s) {
   if (!FtpServer_InstallOnly()) return;
   char address[48];
   FtpServer_Address(address, sizeof(address));
-  UiFillRect(s, 0, SCREEN_H - 40, SCREEN_W, 40, RGB(10, 14, 24));
-  UiFillRect(s, 0, SCREEN_H - 40, SCREEN_W, 1, RGB(245, 175, 45));
+  UiFillRect(s, 0, SCREEN_H - 40, SCREEN_W, 40, COL_MODAL);
+  UiFillRect(s, 0, SCREEN_H - 40, SCREEN_W, 1, COL_NOTICE_MARK);
   UiDrawText(s, 8, SCREEN_H - 34, 1, COL_TITLE, "FTP (INSTALL ONLY)");
-  UiDrawText(s, 8, SCREEN_H - 18, 1, RGB(190, 210, 240), address);
+  UiDrawText(s, 8, SCREEN_H - 18, 1, COL_NOTICE_TEXT, address);
   const Rect c = DevFtpCancelRect();
-  UiFillRect(s, c.x, c.y, c.w, c.h, RGB(120, 150, 210));
+  UiFillRect(s, c.x, c.y, c.w, c.h, COL_NOTICE);
   UiFillRect(s, c.x + 1, c.y + 1, c.w - 2, c.h - 2, RGB(30, 40, 70));
   UiDrawTextCentered(s, c.x + c.w / 2, c.y + 10, COL_TITLE, "CANCEL");
 }
@@ -157,18 +158,18 @@ static void DrawStandingNotice(Surface s) {
   const int pad = 10, icon = 22, gap = 8;
   const int w = 4 + pad + icon + gap + text_w + pad, h = 56;
   const int x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2;
-  const uint32_t amber = RGB(245, 175, 45);
+  const uint32_t amber = COL_NOTICE_MARK;
   UiFillRect(s, x + 3, y + 3, w, h, RGB(0, 0, 0));
-  UiFillRect(s, x, y, w, h, RGB(120, 150, 210));
-  UiFillRect(s, x + 1, y + 1, w - 2, h - 2, RGB(10, 14, 24));
+  UiFillRect(s, x, y, w, h, COL_NOTICE);
+  UiFillRect(s, x + 1, y + 1, w - 2, h - 2, COL_MODAL);
   UiFillRect(s, x + 1, y + 1, 3, h - 2, amber);
   const int ix = x + 4 + pad, iy = y + (h - icon) / 2;
   UiFillRect(s, ix + 1, iy, icon - 2, icon, amber);
   UiFillRect(s, ix, iy + 1, icon, icon - 2, amber);
-  UiDrawText(s, ix + (icon - 10) / 2, iy + (icon - 14) / 2, 2, RGB(10, 14, 24), "!");
+  UiDrawText(s, ix + (icon - 10) / 2, iy + (icon - 14) / 2, 2, COL_MODAL, "!");
   const int tx = ix + icon + gap;
   UiDrawText(s, tx, y + 10, 1, COL_TITLE, title);
-  UiDrawText(s, tx, y + 26, 1, RGB(190, 210, 240), body);
+  UiDrawText(s, tx, y + 26, 1, COL_NOTICE_TEXT, body);
   if (permille >= 0) {   // the bar, over the whole text column
     const int bx = tx, by = y + 42, bwid = text_w, fill = bwid * permille / 1000;
     UiFillRect(s, bx, by, bwid, 6, RGB(40, 52, 84));
@@ -324,8 +325,17 @@ static Rect DrawTabButtons(Surface s, int *count) {
       body = on ? RGB(18, 70, 130) : RGB(26, 30, 42);
       icon = on ? RGB(255, 255, 255) : RGB(140, 150, 175);
     }
-    UiFillRect(s, r.x, r.y, r.w, r.h, edge);
-    UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, body);
+    if (UiClassic()) {   // as the buttons under the pause screen: the open tab orange, black on it
+      const uint32_t alarm = warn == 2 ? (bright ? RGB(255, 0, 0) : RGB(107, 0, 0)) : bright ? RGB(255, 239, 99) : RGB(115, 99, 0);
+      edge = on ? COL_ON_EDGE : COL_BOX_EDGE;
+      body = warn ? alarm : on ? COL_ON : COL_BOX;
+      icon = on || (warn == 1 && bright) ? RGB(0, 0, 0) : COL_TEXT;
+      if (warn && on) edge = RGB(255, 255, 255);
+      UiDrawBox(s, r, body, edge, false);
+    } else {
+      UiFillRect(s, r.x, r.y, r.w, r.h, edge);
+      UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, body);
+    }
     DrawTabIcon(s, tabs[i], r.x + r.w / 2, r.y + r.h / 2, icon);
   }
   g_tab_warn_drawn = warn;
@@ -354,17 +364,20 @@ static void DrawTabBar(Surface s) {
 // The map canvas is the strip between the tab bar and the area buttons. Zoom 0 fits a
 // whole area (64 cells of 5 px); the others show the game's own 8 px tiles or bigger and
 // scroll by dragging.
-#define MAP_Y0 23
-#define MAP_VIEW_Y1 183
+// CLASSIC: inside the pause screen's frame, a little smaller, so zoom 0 may scroll a few pixels too.
+#define MAP_Y0 (UiClassic() ? 35 : 23)
+#define MAP_VIEW_Y1 (UiClassic() ? 177 : 183)
+#define MAP_X0 (UiClassic() ? kClassicFrameX0 : 0)
+#define MAP_X1 (UiClassic() ? kClassicFrameX1 : SCREEN_W)
 #define MAP_ZOOMS 3
 static const int kMapCellPx[MAP_ZOOMS] = { 5, 8, 12 };
 #define MAP_CELL (kMapCellPx[g_map_zoom])
 enum { kMapDragSlop = 6 };   // a stylus wobbles this much on a tap; past it the touch scrolls
 
 
-#define MAP_BG_R 14   // COL_BG, to average transparent tile pixels with
-#define MAP_BG_G 16
-#define MAP_BG_B 28
+#define MAP_BG_R (COL_BG >> 24)   // to average transparent tile pixels with
+#define MAP_BG_G (COL_BG >> 16 & 0xFF)
+#define MAP_BG_B (COL_BG >> 8 & 0xFF)
 #define MAP_COL_ROOM      RGB(250, 220, 90)   // the room Samus is in
 #define MAP_COL_SELECT    RGB(60, 255, 70)    // the room picked for a warp
 #define MAP_COL_DOOR      RGB(255, 80, 40)    // its door
@@ -377,17 +390,21 @@ static int g_scroll_x, g_scroll_y;  // canvas offset in px (0 at zoom 0)
 static bool g_map_centre = true;    // keep the view on Samus (or the area's middle) until dragged
 static struct { bool active, dragging; int start_x, start_y, last_x, last_y; } g_map_touch;
 
-static Rect AreaButtonRect(int i) { return (Rect){ 2 + i * 45, 183, 43, 13 }; }
-static Rect FollowRect(void) { return (Rect){ 226, 198, 92, 13 }; }
-static Rect ZoomRect(void) { return (Rect){ 192, 198, 30, 13 }; }
-static Rect ItemsRect(void) { return (Rect){ 132, 198, 56, 13 }; }   // opens the items window
+// CLASSIC's buttons are bigger where there is room for it (DEBUG_TOOLS builds have the warp's rows under them).
+static bool MapBigButtons(void) { return UiClassic() && !DEBUG_TOOLS; }
+static Rect AreaButtonRect(int i) { return MapBigButtons() ? (Rect){ 2 + i * 45, 185, 43, 15 } : (Rect){ 2 + i * 45, 183, 43, 13 }; }
+static Rect MapRowRect(int x, int w) { return MapBigButtons() ? (Rect){ x, 203, w, 16 } : (Rect){ x, 198, w, 13 }; }
+static Rect FollowRect(void) { return MapRowRect(226, 92); }
+static Rect ZoomRect(void) { return MapRowRect(192, 30); }
+static Rect ItemsRect(void) { return MapRowRect(132, 56); }   // opens the items window
+static int MapTextY(void) { return MapBigButtons() ? 208 : 201; }
 
 // Map cell <-> canvas pixel. Row 0 is the empty margin of the map, where the arrow names sit.
-static int MapPxX(int col) { return col * MAP_CELL - g_scroll_x; }
+static int MapPxX(int col) { return MAP_X0 + col * MAP_CELL - g_scroll_x; }
 static int MapPxY(int row) { return MAP_Y0 + row * MAP_CELL - g_scroll_y; }
 
 static void MapClampScroll(void) {
-  const int max_x = kSmMapCols * MAP_CELL - SCREEN_W;
+  const int max_x = kSmMapCols * MAP_CELL - (MAP_X1 - MAP_X0);
   const int max_y = kSmMapRows * MAP_CELL - (MAP_VIEW_Y1 - MAP_Y0);
   if (g_scroll_x > max_x) g_scroll_x = max_x;
   if (g_scroll_y > max_y) g_scroll_y = max_y;
@@ -397,14 +414,14 @@ static void MapClampScroll(void) {
 
 // Scrolls so that cell (col, row) is in the middle of the canvas.
 static void MapCentreOn(int col, int row) {
-  g_scroll_x = col * MAP_CELL + MAP_CELL / 2 - SCREEN_W / 2;
+  g_scroll_x = col * MAP_CELL + MAP_CELL / 2 - (MAP_X1 - MAP_X0) / 2;
   g_scroll_y = row * MAP_CELL + MAP_CELL / 2 - (MAP_VIEW_Y1 - MAP_Y0) / 2;
   MapClampScroll();
 }
 
 static bool MapCellAt(int x, int y, int *col, int *row) {
-  if (y < MAP_Y0 || y >= MAP_VIEW_Y1) return false;
-  *col = (x + g_scroll_x) / MAP_CELL;
+  if (y < MAP_Y0 || y >= MAP_VIEW_Y1 || x < MAP_X0 || x >= MAP_X1) return false;
+  *col = (x - MAP_X0 + g_scroll_x) / MAP_CELL;
   *row = (y - MAP_Y0 + g_scroll_y) / MAP_CELL;
   return *col < kSmMapCols && *row < kSmMapRows;
 }
@@ -450,10 +467,10 @@ static void MapTouch(int x, int y) {
   if (UiIn(ZoomRect(), x, y)) {
     // Following Samus (or the area's middle) keeps doing so; otherwise the zoom stays
     // on the centre of what was on screen.
-    const int old_cell = MAP_CELL, cx = g_scroll_x + SCREEN_W / 2, cy = g_scroll_y + (MAP_VIEW_Y1 - MAP_Y0) / 2;
+    const int old_cell = MAP_CELL, cx = g_scroll_x + (MAP_X1 - MAP_X0) / 2, cy = g_scroll_y + (MAP_VIEW_Y1 - MAP_Y0) / 2;
     g_map_zoom = (g_map_zoom + 1) % MAP_ZOOMS;
     if (!g_map_centre) {
-      g_scroll_x = cx * MAP_CELL / old_cell - SCREEN_W / 2;
+      g_scroll_x = cx * MAP_CELL / old_cell - (MAP_X1 - MAP_X0) / 2;
       g_scroll_y = cy * MAP_CELL / old_cell - (MAP_VIEW_Y1 - MAP_Y0) / 2;
       MapClampScroll();
     }
@@ -520,6 +537,7 @@ static void DrawMapTile(Surface s, int x, int y, uint16_t tile) {
     for (int sy = 0; sy < 8; sy++) {
       for (int sx = 0; sx < 8; sx++) {
         const uint16_t c = px[sy * 8 + sx];
+        if (!c && UiClassic()) continue;   // the frame's grid shows through
         const uint32_t col = c ? RGB((c & 31) << 3, (c >> 5 & 31) << 3, (c >> 10 & 31) << 3) : COL_BG;
         const int x0 = sx * cell / 8, y0 = sy * cell / 8;
         UiFillRect(s, x + x0, y + y0, (sx + 1) * cell / 8 - x0, (sy + 1) * cell / 8 - y0, col);
@@ -531,15 +549,16 @@ static void DrawMapTile(Surface s, int x, int y, uint16_t tile) {
     const int y0 = dy * 8 / cell, y1 = ((dy + 1) * 8 + cell - 1) / cell;
     for (int dx = 0; dx < cell; dx++) {
       const int x0 = dx * 8 / cell, x1 = ((dx + 1) * 8 + cell - 1) / cell;
-      int r = 0, g = 0, b = 0, n = 0;
+      int r = 0, g = 0, b = 0, n = 0, clear = 0;
       for (int yy = y0; yy < y1; yy++) {
         for (int xx = x0; xx < x1; xx++) {
           const uint16_t c = px[yy * 8 + xx];
           if (c) { r += (c & 31) << 3; g += (c >> 5 & 31) << 3; b += (c >> 10 & 31) << 3; }
-          else { r += MAP_BG_R; g += MAP_BG_G; b += MAP_BG_B; }
+          else { r += MAP_BG_R; g += MAP_BG_G; b += MAP_BG_B; clear++; }
           n++;
         }
       }
+      if (clear == n && UiClassic()) continue;
       UiFillRect(s, x + dx, y + dy, 1, 1, RGB(r / n, g / n, b / n));
     }
   }
@@ -565,7 +584,7 @@ static void DrawMapSprite(Surface s, const SmMapIcon *ic) {
     int ya = FloorDiv(dy * 8, cell), yb = cell >= 8 ? ya + 1 : CeilDiv((dy + 1) * 8, cell);
     for (int dx = dx0; dx < dx1; dx++) {
       const int cx = dx - g_scroll_x;
-      if (cx < 0 || cx >= SCREEN_W) continue;
+      if (cx < MAP_X0 || cx >= MAP_X1) continue;
       const int xa = FloorDiv(dx * 8, cell), xb = cell >= 8 ? xa + 1 : CeilDiv((dx + 1) * 8, cell);
       int r = 0, g = 0, b = 0, opaque = 0, total = 0;
       for (int yy = ya; yy < yb; yy++) {
@@ -698,9 +717,9 @@ static void MarkSet(Surface s, bool on) {
 }
 
 static void MarkInit(Surface s, Rect r, bool on) {
-  if (r.x < 0) r.w += r.x, r.x = 0;
+  if (r.x < MAP_X0) r.w -= MAP_X0 - r.x, r.x = MAP_X0;
   if (r.y < MAP_Y0) r.h -= MAP_Y0 - r.y, r.y = MAP_Y0;
-  if (r.x + r.w > SCREEN_W) r.w = SCREEN_W - r.x;
+  if (r.x + r.w > MAP_X1) r.w = MAP_X1 - r.x;
   if (r.y + r.h > MAP_VIEW_Y1) r.h = MAP_VIEW_Y1 - r.y;
   if (r.w <= 0 || r.h <= 0 || r.w > kMarkMax || r.h > kMarkMax) return;
   g_mark.r = r;
@@ -735,13 +754,15 @@ static void DrawMap(Surface s, const UiPerf *p) {
   int sa, sc, sr;
   const bool samus_here = SmMap_SamusCell(&sa, &sc, &sr) && sa == area;
   if (g_map_centre) {
-    if (samus_here) MapCentreOn(sc, sr);
+    if (samus_here && g_map_zoom) MapCentreOn(sc, sr);   // zoom 0 holds an area whole: its middle
     else if (max_c >= 0) MapCentreOn((min_c + max_c) / 2, (min_r + max_r) / 2);
     else MapCentreOn(kSmMapCols / 2, kSmMapRows / 2);
   }
   MapClampScroll();
 
+  if (UiClassic()) UiClassic_Frame(s, 26, 157, TrArea(area));
   UiClipY(MAP_Y0, MAP_VIEW_Y1);
+  UiClipX(MAP_X0, MAP_X1);
   for (int row = min_r; row <= max_r; row++) {
     const int y = MapPxY(row);
     if (y + MAP_CELL <= MAP_Y0 || y >= MAP_VIEW_Y1) continue;
@@ -784,7 +805,7 @@ static void DrawMap(Surface s, const UiPerf *p) {
   for (int i = 0; i < kSmAreaCount; i++)
     UiDrawButton(s, AreaButtonRect(i), i == area ? COL_TAB_ON : COL_TAB, TrAreaShort(i));
   // The area's name is on its button above; the line holds the cells seen and, after it, the items.
-  UiDrawTextf(s, 4, 201, COL_TEXT, "%d/%d %s%s%s", seen, total, Tr(kStrCells), station ? "  " : "",
+  UiDrawTextf(s, 4, MapTextY(), COL_TEXT, "%d/%d %s%s%s", seen, total, Tr(kStrCells), station ? "  " : "",
               station ? Tr(kStrMapMark) : "");
   {
     int all[kSmPickupKinds], got[kSmPickupKinds], sum_all = 0, sum_got = 0;
@@ -792,12 +813,13 @@ static void DrawMap(Surface s, const UiPerf *p) {
     for (int k = 0; k < kSmPickupKinds; k++) sum_all += all[k], sum_got += got[k];
     const Rect r = ItemsRect();
     UiDrawBox(s, r, COL_PANEL, COL_BORDER, Pressed(r));
-    UiFillRect(s, r.x + 5, r.y + 4, 4, 5, COL_TEXT);   // a ball
-    UiFillRect(s, r.x + 4, r.y + 5, 6, 3, COL_TEXT);
+    const int by = r.y + (r.h - 13) / 2;
+    UiFillRect(s, r.x + 5, by + 4, 4, 5, COL_TEXT);   // a ball
+    UiFillRect(s, r.x + 4, by + 5, 6, 3, COL_TEXT);
     char buf[16];
     if (g_show_spoilers) snprintf(buf, sizeof(buf), "%d/%d", sum_got, sum_all);
     else snprintf(buf, sizeof(buf), "%d", sum_got);
-    UiDrawText(s, r.x + 14, r.y + 3, 1, g_show_spoilers && sum_all > 0 && sum_got == sum_all ? COL_GOOD : COL_TEXT, buf);
+    UiDrawText(s, r.x + 14, by + 3, 1, g_show_spoilers && sum_all > 0 && sum_got == sum_all ? COL_GOOD : COL_TEXT, buf);
   }
   char follow[32];
   snprintf(follow, sizeof(follow), "%s: %s", Tr(kStrFollow), Tr(g_map_follow ? kStrOn : kStrOff));
@@ -834,29 +856,40 @@ static void DrawMap(Surface s, const UiPerf *p) {
 // it instead; ALL (the free item cell) gives every item and beam, GOD and MAX sit next to the
 // energy, and the map-station boxes unlock an area's map (so any room can be picked for a warp).
 
-static Rect ReserveModeRect(void) { return (Rect){ 254, 29, 54, 14 }; }   // AUTO / MANUAL
-static Rect AmmoRect(int i) { return (Rect){ 8 + i * 103, 73, 98, 26 }; }
-static Rect ItemRect(int i) { return (Rect){ 8 + (i % 4) * 77, 111 + (i / 4) * 14, 74, 13 }; }
-static Rect BeamRect(int i) { return (Rect){ 8 + i * 61, 165, 58, 13 }; }
-static Rect StationRect(int i) { return (Rect){ 8 + i * 51, 191, 49, 14 }; }
+// Each place is where the look in use has it (DrawStatus, DrawStatusClassic).
+static Rect ReserveModeRect(void) { return UiClassic() ? (Rect){ 15, 96, 78, 17 } : (Rect){ 254, 29, 54, 14 }; }   // AUTO / MANUAL
+static Rect AmmoRect(int i) { return UiClassic() ? (Rect){ 86 + i * 78, 26, 75, 26 } : (Rect){ 8 + i * 103, 73, 98, 26 }; }
+// CLASSIC, two columns of three panels: SUIT, MISC. and BOOTS.
+static Rect ClassicItemRect(int col, int y) { return (Rect){ 177 + col * 65, y, 63, 13 }; }
+static Rect ItemRect(int i) {
+  static const struct { uint8_t col, y; } kPlace[kSmItemCount] = {   // kSmItems' order
+    { 0, 74 }, { 1, 74 }, { 0, 104 }, { 1, 104 }, { 0, 162 }, { 1, 162 }, { 0, 176 }, { 1, 118 }, { 0, 118 }, { 0, 132 }, { 1, 132 },
+  };
+  if (UiClassic() && i < kSmItemCount) return ClassicItemRect(kPlace[i].col, kPlace[i].y);
+  return (Rect){ 8 + (i % 4) * 77, 111 + (i / 4) * 14, 74, 13 };
+}
+static Rect BeamRect(int i) { return UiClassic() ? (Rect){ 16, 135 + i * 14, 76, 13 } : (Rect){ 8 + i * 61, 165, 58, 13 }; }
+static Rect StationRect(int i) { return UiClassic() ? (Rect){ 44 + i * 45, 221, 43, 15 } : (Rect){ 8 + i * 51, 191, 49, 14 }; }
 
 #if DEBUG_TOOLS
-static Rect GodRect(void) { return (Rect){ 254, 48, 26, 16 }; }
-static Rect MaxRect(void) { return (Rect){ 282, 48, 26, 16 }; }
+static Rect ClassicCheatRect(int i) { return (Rect){ 172 + i * 35, 202, 33, 11 }; }   // CLASSIC: a row under BOOTS
+static Rect GodRect(void) { return UiClassic() ? ClassicCheatRect(0) : (Rect){ 254, 48, 26, 16 }; }
+static Rect MaxRect(void) { return UiClassic() ? ClassicCheatRect(1) : (Rect){ 282, 48, 26, 16 }; }
 // The free cell after the last item: ALL, and FN at its right end.
-static Rect AllRect(void) { const Rect r = ItemRect(kSmItemCount); return (Rect){ r.x, r.y, r.w - 28, r.h }; }
-static Rect FnRect(void) { const Rect r = ItemRect(kSmItemCount); return (Rect){ r.x + r.w - 26, r.y, 26, r.h }; }
+static Rect AllRect(void) { if (UiClassic()) return ClassicCheatRect(2); const Rect r = ItemRect(kSmItemCount); return (Rect){ r.x, r.y, r.w - 28, r.h }; }
+static Rect FnRect(void) { if (UiClassic()) return ClassicCheatRect(3); const Rect r = ItemRect(kSmItemCount); return (Rect){ r.x + r.w - 26, r.y, 26, r.h }; }
 static bool g_status_fn;   // FN: item and beam taps edit instead of selecting (not saved)
 #define COL_FN RGB(255, 140, 40)
 
 static void DrawCheatButton(Surface s, Rect r, bool on, const char *label) {
-  UiDrawBoxLabel(s, r, on ? RGB(110, 85, 20) : RGB(24, 34, 52), on ? RGB(255, 220, 90) : RGB(60, 90, 140),
-                 on ? RGB(255, 220, 90) : RGB(150, 190, 230), Pressed(r), label);
+  UiDrawBoxLabel(s, r, on ? COL_CHEAT_ON : COL_CHEAT, on ? COL_CHEAT_ON_EDGE : COL_CHEAT_EDGE,
+                 on ? COL_CHEAT_ON_EDGE : COL_CHEAT_TEXT, Pressed(r), label);
 }
 #endif
 
 // The game time, the only thing on the STATUS tab that changes every second: redrawn on its own (LiveUpdate).
-static const Rect kStatusTimeRect = { 224, 210, 96, 9 };
+static int ClassicPlaceY(void) { return DEBUG_TOOLS ? 194 : 200; }
+static Rect StatusTimeRect(void) { return UiClassic() ? (Rect){ 253, ClassicPlaceY() - 1, 51, 9 } : (Rect){ 224, 210, 96, 9 }; }
 static uint32_t g_time_drawn;
 
 static uint32_t GameTimeKey(void) {
@@ -864,9 +897,9 @@ static uint32_t GameTimeKey(void) {
 }
 
 static void DrawStatusTime(Surface s) {
-  const Rect r = kStatusTimeRect;
+  const Rect r = StatusTimeRect();
   UiFillRect(s, r.x, r.y, r.w, r.h, COL_BG);
-  UiDrawTextf(s, 224, 211, COL_DIM, "%02u:%02u:%02u", (unsigned)game_time_hours, (unsigned)game_time_minutes,
+  UiDrawTextf(s, UiClassic() ? r.x + 2 : r.x, r.y + 1, COL_DIM, "%02u:%02u:%02u", (unsigned)game_time_hours, (unsigned)game_time_minutes,
               (unsigned)game_time_seconds);
   g_time_drawn = GameTimeKey();
 }
@@ -883,7 +916,6 @@ static void DrawTapMark(Surface s, Rect r, bool ready) {
 // yellow frame: the one the game uses now, its HUD highlight). With the original controls they are
 // the same item, SELECT's. With the modern ones (modern_controls.h) the marked one is the missile kind
 // R + X fires (the game's HUD draws it too, g_rtl_hud_marked) and the active one what a button holds.
-#define COL_HUD_MARKED RGB(48, 44, 14)
 static bool StatusHudMarked(int item) {
   return ModernControls_On() ? (g_rtl_hud_marked >> item & 1) != 0 : hud_item_index == (uint16)item;
 }
@@ -909,11 +941,11 @@ static void DrawEquipHold(Surface s, Rect r, bool beam, int index) {
 }
 
 // The "?" beside ITEMS: what a tap or a long press does on the tab (MODAL_STATUS_HELP).
-static Rect StatusHelpRect(void) { return (Rect){ 286, 99, 26, 11 }; }
+static Rect StatusHelpRect(void) { return UiClassic() ? ClassicItemRect(1, 176) : (Rect){ 286, 99, 26, 11 }; }
 
 static void DrawHudActiveFrame(Surface s, Rect r) {
-  UiFrameRect(s, r.x, r.y, r.w, r.h, COL_WARN);
-  UiFrameRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, COL_WARN);
+  UiFrameRect(s, r.x, r.y, r.w, r.h, COL_HUD_ACTIVE);
+  UiFrameRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, COL_HUD_ACTIVE);
 }
 
 // The HUD's own icons: 2bpp BG3 tiles at $9AB200 laid out as the game puts them in its HUD
@@ -955,7 +987,159 @@ static void DrawHudIcon(Surface s, int x, int y, int icon, bool highlight, bool 
   }
 }
 
+static void DrawStations(Surface s) {
+  for (int i = 0; i < 6; i++) {
+    const Rect r = StationRect(i);
+    const SmMapDebugState st = SmMap_DebugState(i);
+    uint32_t body = COL_ST_NONE, edge = COL_ST_NONE_EDGE, text = COL_FAINT;
+    if (st == kSmMapDebug_Explored) { body = COL_ST_ALL; edge = COL_ST_ALL_EDGE; text = COL_TEXT; }
+    else if (st == kSmMapDebug_Station) { body = COL_ST_FORCED; edge = COL_ST_FORCED_EDGE; text = COL_TEXT; }
+    else if (SmMap_HasMapStation(i)) { body = COL_ST_USED; edge = COL_ST_USED_EDGE; text = COL_TEXT; }
+    UiDrawBoxLabel(s, r, body, edge, text, Pressed(r), TrAreaShort(i));
+  }
+}
+
+// DEBUG_TOOLS builds: ALL and FN.
+static void DrawAllFn(Surface s) {
+#if DEBUG_TOOLS
+  bool all = true;
+  for (int i = 0; i < kSmItemCount; i++) all &= (collected_items & kSmItems[i].mask) != 0;
+  for (int i = 0; i < kSmBeamCount; i++) all &= (collected_beams & kSmBeams[i].mask) != 0;
+  DrawCheatButton(s, AllRect(), all, "ALL");
+  const Rect fr = FnRect();
+  UiDrawBoxLabel(s, fr, g_status_fn ? COL_FN_ON : COL_CHEAT, g_status_fn ? COL_FN : COL_CHEAT_EDGE,
+                 g_status_fn ? COL_FN : COL_CHEAT_TEXT, Pressed(fr), "FN");
+#else
+  (void)s;
+#endif
+}
+
+// ---- CLASSIC's STATUS: the game's equipment screen, with what the port adds to it (P4.28) ----
+
+// An item or a beam: its chip and the marks the port's own look puts on its cells.
+static void DrawClassicItem(Surface s, bool beam, int i) {
+  // In full where the port's own look has six letters; the translations are already as long as fits.
+  static const char *const kNames[kSmItemCount] = { "VARIA", "GRAVITY", "MORPH", "BOMB", "HI-JUMP", "SPACE", "SPEED",
+                                                    "SCREW", "SPRING", "GRAPPLE", "X-RAY" };
+  const Rect r = beam ? BeamRect(i) : ItemRect(i);
+  const uint16_t mask = beam ? kSmBeams[i].mask : kSmItems[i].mask;
+  const bool have = ((beam ? collected_beams : collected_items) & mask) != 0;
+  const bool on = ((beam ? equipped_beams : equipped_items) & mask) != 0;
+  const char *name = beam ? TrBeam(i) : UiLang_Translated() ? TrItem(i) : kNames[i];
+  UiClassic_Chip(s, r, have || g_show_spoilers ? name : NULL, !have ? kChipMissing : on ? kChipOn : kChipOff, Pressed(r));
+#if DEBUG_TOOLS
+  if (g_status_fn) UiFrameRect(s, r.x, r.y, r.w, r.h, COL_FN);
+#endif
+  const int hud = beam ? -1 : mask == 0x4000 ? kSmHudGrapple : mask == 0x8000 ? kSmHudXray : -1;
+  if (hud >= 0 && have && StatusHudTappable(hud))   // the corner of what a tap selects, black on the orange
+    for (int k = 0; k < 6; k++) UiFillRect(s, r.x + r.w - 2 - k, r.y + r.h - 7 + k, k + 1, 1, on ? RGB(0, 0, 0) : COL_BTN);
+  if (hud >= 0 && StatusHudActive(hud)) DrawHudActiveFrame(s, r);
+  DrawEquipHold(s, r, beam, i);
+}
+
+static const char *PauseWord(const char *en) {   // a header of the pause screen, as the game's own is translated
+  const char *t = UiLang_Get("pause", en);
+  return t ? t : en;
+}
+
+static void DrawClassicBar(Surface s, int x, int y, int w, unsigned value, unsigned max) {
+  UiFillRect(s, x, y, w, 5, COL_FAINT);
+  UiFillRect(s, x + 1, y + 1, w - 2, 3, COL_BG);
+  if (max) UiFillRect(s, x + 1, y + 1, (w - 2) * (int)(value < max ? value : max) / (int)max, 3, COL_ON);
+}
+
+static void DrawStatusClassic(Surface s) {
+  const unsigned health = samus_health, max_health = samus_max_health;
+  // Energy, as in the HUD: the tanks in two rows of seven, the number, and the current tank's bar.
+  const char *energy = Tr(kStrEnergy);
+  UiDrawText(s, 4, 28, 1, COL_TEXT, energy);
+  const unsigned tanks = max_health >= 199 ? (max_health - 99) / 100 : 0;
+  const int tx = 4 + UiTextWidth(energy, 1);
+  for (unsigned i = 0; i < tanks && i < 14; i++) {
+    const int x = tx + (int)(i % 7) * 5, y = tanks > 7 && i < 7 ? 32 : tanks > 7 ? 27 : 30;
+    UiFillRect(s, x, y, 4, 4, i < health / 100 ? COL_ENERGY : COL_FAINT);
+    if (i >= health / 100) UiFillRect(s, x + 1, y + 1, 2, 2, COL_BG);
+  }
+  char big[8];
+  snprintf(big, sizeof(big), "%u", health);
+  UiDrawText(s, 4, 38, 2, COL_TEXT, big);
+  const int ex = 4 + UiTextWidth(big, 2);
+  UiDrawTextf(s, ex, 45, COL_DIM, "/%u", max_health);
+  DrawClassicBar(s, ex + 1, 38, 82 - ex, health % 100, 99);
+
+  // The ammo, with the HUD's icons; its marks are the port's own look's.
+  const unsigned cur[3] = { samus_missiles, samus_super_missiles, samus_power_bombs };
+  const unsigned max[3] = { samus_max_missiles, samus_max_super_missiles, samus_max_power_bombs };
+  for (int i = 0; i < 3; i++) {
+    const Rect r = AmmoRect(i);
+    const bool known = max[i] || g_show_spoilers, active = StatusHudActive(kSmHudMissiles + i);
+    UiFillRect(s, r.x, r.y, r.w, r.h, COL_BTN);
+    UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2,
+               Pressed(r) ? COL_BTN : StatusHudMarked(kSmHudMissiles + i) ? COL_HUD_MARKED : COL_BG);
+    if (known) DrawHudIcon(s, r.x + 4 + (24 - kHudIcons[i].w * 8) / 2, r.y + 5, kHudIconMissiles + i, active, !max[i]);
+    if (known) UiDrawTextf(s, r.x + 31, r.y + 5, max[i] ? COL_TEXT : COL_FAINT, "%u/%u", cur[i], max[i]);
+    else UiDrawText(s, r.x + 31, r.y + 5, 1, COL_FAINT, "---");
+    DrawClassicBar(s, r.x + 31, r.y + 16, 36, cur[i], max[i]);
+    if (max[i] && StatusHudTappable(kSmHudMissiles + i)) DrawTapMark(s, r, ModernControls_On() || cur[i] > 0);
+    if (active) DrawHudActiveFrame(s, r);
+  }
+
+  UiClassic_Frame(s, 55, 163, NULL);
+  UiClassic_Samus(s, 107, 64, equipped_items);
+  UiClassic_Panel(s, (Rect){ 10, 72, 88, 46 }, Tr(kStrReserve));
+  if (samus_max_reserve_health) {   // each tank fills from the left as it does (100 a tank)
+    const unsigned held = samus_reserve_health;
+    for (unsigned i = 0; i < samus_max_reserve_health / 100u && i < 4; i++) {
+      const int x = 15 + (int)i * 8;
+      const unsigned in = held >= (i + 1) * 100 ? 100 : held > i * 100 ? held - i * 100 : 0;
+      UiFillRect(s, x, 81, 7, 9, COL_DIM);
+      UiFillRect(s, x + 1, 82, 5, 7, COL_BG);
+      if (in) UiFillRect(s, x + 1, 82, (int)(in * 5 + 99) / 100, 7, COL_ENERGY);
+    }
+    char buf[12];
+    snprintf(buf, sizeof(buf), "%u/%u", held, (unsigned)samus_max_reserve_health);
+    UiDrawText(s, 94 - UiTextWidth(buf, 1), 82, 1, COL_TEXT, buf);
+    const Rect mr = ReserveModeRect();
+    const bool manual = reserve_health_mode == 2;
+    UiDrawBoxLabel(s, mr, manual ? COL_BOX : COL_ON_BOX, manual ? COL_BOX_EDGE : COL_ON_EDGE, COL_TEXT, Pressed(mr),
+                   Tr(manual ? kStrManual : kStrAuto));
+  }
+  UiClassic_Panel(s, (Rect){ 10, 128, 88, 82 }, PauseWord("BEAM"));
+  for (int i = 0; i < kSmBeamCount; i++) DrawClassicItem(s, true, i);
+  UiClassic_Panel(s, (Rect){ 172, 67, 138, 24 }, PauseWord("SUIT"));
+  UiClassic_Panel(s, (Rect){ 172, 97, 138, 52 }, PauseWord("MISC."));
+  UiClassic_Panel(s, (Rect){ 172, 155, 138, 38 }, PauseWord("BOOTS"));
+  for (int i = 0; i < kSmItemCount; i++) DrawClassicItem(s, false, i);
+  const Rect hr = StatusHelpRect();
+  UiDrawBoxLabel(s, hr, COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(hr), "?");
+  static const int8_t kSuit[1][2] = { { 31, -11 } }, kMisc[2][2] = { { 12, 12 }, { 19, 0 } }, kBoots[2][2] = { { 8, -8 }, { 5, 0 } },
+                      kBeam[2][2] = { { -10, 10 }, { -12, 0 } };
+  UiClassic_Callout(s, kSuit, 140, 91, 1);
+  UiClassic_Callout(s, kMisc, 140, 106, 2);
+  UiClassic_Callout(s, kBoots, 158, 190, 2);
+  UiClassic_Callout(s, kBeam, 120, 131, 2);
+
+  // Where and how long, on the grid.
+  const int py = ClassicPlaceY();
+  UiFillRect(s, 172, py - 2, 80, 11, COL_BG);
+  const int w = UiClassic_SmallText(s, 174, py - 1, COL_TEXT, TrArea(area_index < 8 ? area_index : 7));
+  UiDrawTextf(s, 174 + w + 4, py, COL_TEXT, "%02X", (unsigned)room_index);
+  DrawStatusTime(s);
+#if DEBUG_TOOLS
+  DrawCheatButton(s, GodRect(), g_cheats.invincible, "GOD");
+  DrawCheatButton(s, MaxRect(), g_cheats.max_mode, "MAX");
+#endif
+  DrawAllFn(s);
+
+  UiDrawText(s, 4, 225, 1, COL_DIM, Tr(kStrMapMark));
+  DrawStations(s);
+}
+
 static void DrawStatus(Surface s) {
+  if (UiClassic()) {
+    DrawStatusClassic(s);
+    return;
+  }
   const unsigned health = samus_health, max_health = samus_max_health;
 
   // Energy panel, three rows: a label on the left, its picture on the right.
@@ -1004,7 +1188,7 @@ static void DrawStatus(Surface s) {
 #endif
 
   // Ammo panels.
-  static const uint32_t kAmmoCol[3] = { COL_MISSILE, COL_SUPER, COL_PBOMB };
+  const uint32_t kAmmoCol[3] = { COL_MISSILE, COL_SUPER, COL_PBOMB };
   const unsigned cur[3] = { samus_missiles, samus_super_missiles, samus_power_bombs };
   const unsigned max[3] = { samus_max_missiles, samus_max_super_missiles, samus_max_power_bombs };
   for (int i = 0; i < 3; i++) {
@@ -1042,17 +1226,7 @@ static void DrawStatus(Surface s) {
     DrawEquipHold(s, r, false, i);
   }
   UiDrawBoxLabel(s, StatusHelpRect(), COL_BOX, COL_BOX_EDGE, COL_ACCENT, Pressed(StatusHelpRect()), "?");
-#if DEBUG_TOOLS
-  {
-    bool all = true;
-    for (int i = 0; i < kSmItemCount; i++) all &= (collected_items & kSmItems[i].mask) != 0;
-    for (int i = 0; i < kSmBeamCount; i++) all &= (collected_beams & kSmBeams[i].mask) != 0;
-    DrawCheatButton(s, AllRect(), all, "ALL");
-    const Rect fr = FnRect();
-    UiDrawBoxLabel(s, fr, g_status_fn ? RGB(110, 55, 10) : RGB(24, 34, 52), g_status_fn ? COL_FN : RGB(60, 90, 140),
-                   g_status_fn ? COL_FN : RGB(150, 190, 230), Pressed(fr), "FN");
-  }
-#endif
+  DrawAllFn(s);
   UiDrawText(s, 8, 156, 1, COL_DIM, Tr(kStrBeams));
   for (int i = 0; i < kSmBeamCount; i++) {
     const Rect r = BeamRect(i);
@@ -1072,15 +1246,7 @@ static void DrawStatus(Surface s) {
 #if DEBUG_TOOLS
   UiDrawText(s, 20 + UiTextWidth(Tr(kStrMapStations), 1), 182, 1, COL_FAINT, "TAP: MAP > EXPLORED > REAL");
 #endif
-  for (int i = 0; i < 6; i++) {
-    const Rect r = StationRect(i);
-    const SmMapDebugState st = SmMap_DebugState(i);
-    uint32_t body = RGB(22, 26, 38), edge = RGB(45, 52, 70), text = COL_FAINT;
-    if (st == kSmMapDebug_Explored) { body = RGB(70, 45, 15); edge = RGB(255, 170, 60); text = COL_TEXT; }
-    else if (st == kSmMapDebug_Station) { body = RGB(45, 30, 70); edge = RGB(170, 110, 240); text = COL_TEXT; }
-    else if (SmMap_HasMapStation(i)) { body = RGB(18, 62, 32); edge = RGB(70, 220, 110); text = COL_TEXT; }
-    UiDrawBoxLabel(s, r, body, edge, text, Pressed(r), TrAreaShort(i));
-  }
+  DrawStations(s);
 
   // Where and how long.
   const unsigned area = area_index < 8 ? area_index : 7;
@@ -1237,15 +1403,15 @@ static void CurrentStateInfo(StateInfo *si, int id, int mark) {
 
 static void DrawStateCard(Surface s, int y, const StateInfo *si) {
   const int x = kStCardX;
-  UiFillRect(s, x, y, kStCardW, kStCardH, RGB(35, 45, 65));
-  UiFillRect(s, x + 1, y + 1, kStCardW - 2, kStCardH - 2, RGB(18, 22, 34));
+  UiFillRect(s, x, y, kStCardW, kStCardH, COL_CARD_EDGE);
+  UiFillRect(s, x + 1, y + 1, kStCardW - 2, kStCardH - 2, COL_CARD);
   UiFillRect(s, x + 1, y + 1, 6, kStCardH - 2, kMarkColors[si->mark]);
   UiDrawTextf(s, x + 14, y + 6, COL_TEXT, "%d", g_states_total - (int)(si - g_states));
   if (!si->has_info) {
     UiDrawText(s, x + 14, y + 19, 1, COL_DIM, Tr(kStrSavedNoDetails));
     return;
   }
-  UiDrawTextf(s, x + 54, y + 6, RGB(170, 210, 245), "%s %02X", TrAreaShort(si->area < kSmAreaCount ? si->area : 0), si->room);
+  UiDrawTextf(s, x + 54, y + 6, COL_PLACE, "%s %02X", TrAreaShort(si->area < kSmAreaCount ? si->area : 0), si->room);
   UiDrawTextf(s, x + 110, y + 6, COL_ENERGY, "E%u", si->health);
   if (si->max_missiles) UiDrawTextf(s, x + 152, y + 6, COL_MISSILE, "M%u", si->missiles);
   UiDrawTextf(s, x + 14, y + 19, COL_DIM, "%u:%02u", si->hours, si->minutes);
@@ -1258,7 +1424,7 @@ static void DrawStates(Surface s) {
   char buf[48];
   snprintf(buf, sizeof(buf), "%s: %d", Tr(kStrSaveStates), g_states_total);
   UiDrawText(s, 8, 31, 1, COL_TITLE, buf);
-  UiDrawBoxLabel(s, StNewRect(), RGB(24, 60, 34), RGB(70, 150, 90), RGB(200, 235, 220), Pressed(StNewRect()), Tr(kStrNewState));
+  UiDrawBoxLabel(s, StNewRect(), COL_SAVE, COL_SAVE_EDGE, COL_SAVE_TEXT, Pressed(StNewRect()), Tr(kStrNewState));
   if (!g_states_n) {
     UiDrawTextCentered(s, SCREEN_W / 2, 120, COL_DIM, Tr(kStrStatesNone));
     return;
@@ -1277,8 +1443,7 @@ static void DrawStates(Surface s) {
     const int track = kStListY1 - kStListY0;
     int thumb = track * track / (track + max);
     if (thumb < 16) thumb = 16;
-    UiFillRect(s, kStBarX, kStListY0, kStBarW, track, RGB(60, 24, 36));
-    UiFillRect(s, kStBarX, kStListY0 + g_st_scroll * (track - thumb) / max, kStBarW, thumb, RGB(80, 160, 240));
+    UiDrawScroll(s, kStBarX, kStListY0, kStBarW, track, kStListY0 + g_st_scroll * (track - thumb) / max, thumb);
   }
 }
 
@@ -1334,8 +1499,7 @@ static bool StArmed(int action) { return g_arm_state == g_st_detail.id && g_arm_
 
 static void DrawStateDetail(Surface s) {
   const StateInfo *si = &g_st_detail;
-  UiFillRect(s, 6, 26, 308, 210, COL_TITLE);
-  UiFillRect(s, 8, 28, 304, 206, RGB(8, 11, 20));
+  UiDrawWindow(s, (Rect){ 6, 26, 308, 210 }, true);
   UiDrawTextf(s, 16, 33, COL_TITLE, "%d", StPosition(si->id));
   if (si->has_info) {
     const time_t t = (time_t)si->saved_at;
@@ -1363,7 +1527,7 @@ static void DrawStateDetail(Surface s) {
   const int tx = 222;
   int y = 46;
   if (si->has_info) {
-    UiDrawTextf(s, tx, y, RGB(170, 210, 245), "%s %02X", TrAreaShort(si->area < kSmAreaCount ? si->area : 0), si->room), y += 13;
+    UiDrawTextf(s, tx, y, COL_PLACE, "%s %02X", TrAreaShort(si->area < kSmAreaCount ? si->area : 0), si->room), y += 13;
     UiDrawTextf(s, tx, y, COL_ENERGY, "E %u/%u", si->health, si->max_health), y += 12;
     if (si->max_reserve) UiDrawTextf(s, tx, y, COL_RESERVE, "RES %u/%u", si->reserve, si->max_reserve), y += 12;
     UiDrawTextf(s, tx, y, COL_MISSILE, "M %u/%u", si->missiles, si->max_missiles), y += 12;
@@ -1388,9 +1552,9 @@ static void DrawStateDetail(Surface s) {
     const bool armed = StArmed(i + 1);
     const bool enabled = i != 0 || true;
     (void)enabled;
-    if (armed) UiDrawBoxLabel(s, r, RGB(120, 90, 20), i == 2 ? RGB(180, 60, 60) : RGB(80, 140, 200), RGB(255, 235, 150), Pressed(r), "OK?");
-    else if (i == 2) UiDrawBoxLabel(s, r, RGB(64, 22, 22), RGB(180, 60, 60), RGB(255, 150, 150), Pressed(r), Tr(kLabels[i]));
-    else UiDrawBoxLabel(s, r, i == 0 ? RGB(24, 46, 70) : RGB(24, 60, 34), i == 0 ? RGB(80, 140, 200) : RGB(70, 150, 90), COL_TEXT, Pressed(r), Tr(kLabels[i]));
+    if (armed) UiDrawBoxLabel(s, r, COL_ARMED, i == 2 ? COL_DANGER_EDGE : COL_LOAD_EDGE, COL_ARMED_TEXT, Pressed(r), "OK?");
+    else if (i == 2) UiDrawBoxLabel(s, r, COL_DANGER, COL_DANGER_EDGE, COL_DANGER_TEXT, Pressed(r), Tr(kLabels[i]));
+    else UiDrawBoxLabel(s, r, i == 0 ? COL_LOAD : COL_SAVE, i == 0 ? COL_LOAD_EDGE : COL_SAVE_EDGE, COL_TEXT, Pressed(r), Tr(kLabels[i]));
   }
   UiDrawBoxLabel(s, StButtonRect(3), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(StButtonRect(3)), Tr(kStrClose));
 }
@@ -1480,7 +1644,7 @@ void BottomUi_GameReset(void) {
 // of four half buttons; a full one takes two halves of one column. A cell shows its setting and
 // its value, a tap (on release, if the touch did not scroll) changes it.
 //
-//   GENERAL   LANGUAGE | SPOILERS
+//   GENERAL   LANGUAGE | SPOILERS  THEME
 //   SOUND     AUDIO                VOLUME (a bar to drag)
 //             MUSIC (a bar)        EFFECTS (a bar)
 //   SCREEN    IMAGE | VIEW         HUD
@@ -1493,12 +1657,11 @@ void BottomUi_GameReset(void) {
 
 typedef enum {
   OPT_PACING, OPT_AUDIO, OPT_FPS, OPT_LANGUAGE, OPT_DISPLAY, OPT_WIDE, OPT_AUTO_UPDATE, OPT_CHANNEL,
-  OPT_UPDATES, OPT_HUD, OPT_NOTES, OPT_SPOILERS, OPT_CONTROLS, OPT_AUTO_BOMB, OPT_CHARGE_PULL, OPT_AUTO_RUN, OPT_HUD_SPREAD, OPT_HEAVY, OPT_AIR_SPIN, OPT_AUTO_SPACE, OPT_REDUX, OPT_VOLUME, OPT_MUSIC, OPT_SFX, OPT_RESET, OPT_COUNT
+  OPT_UPDATES, OPT_HUD, OPT_NOTES, OPT_SPOILERS, OPT_CONTROLS, OPT_AUTO_BOMB, OPT_CHARGE_PULL, OPT_AUTO_RUN, OPT_HUD_SPREAD, OPT_HEAVY, OPT_AIR_SPIN, OPT_AUTO_SPACE, OPT_REDUX, OPT_VOLUME, OPT_MUSIC, OPT_SFX, OPT_THEME, OPT_RESET, OPT_COUNT
 } OptCell;
 
 enum {
-  kOptY0 = 26, kOptY1 = 204,                  // the list's part of the screen; under it the setting's description
-  kOptInfoY = 206, kOptInfoLines = 3, kOptInfoChars = 51,
+  kOptInfoLines = 3, kOptInfoChars = 51,
   kOptX = 6, kOptColW = 148, kOptGap = 4,      // two columns of 148 px, 4 apart: up to x 306
   kOptHalfW = (kOptColW - kOptGap) / 2,
   kOptRowH = 30, kOptPitch = 34, kOptHeadH = 16,
@@ -1507,11 +1670,16 @@ enum {
   kOptInfoH = 26,                              // the version's two lines under RESET GAME
 };
 
+// The list's rows of the screen, and the first of the setting's description under it. CLASSIC: inside its frame.
+#define kOptY0 (UiClassic() ? 35 : 26)
+#define kOptY1 (UiClassic() ? 202 : 204)
+#define kOptInfoY (UiClassic() ? 208 : 206)
+
 // The groups in order: a title (kStrCount: just the line), then its cells (half or full width). RESET
 // GAME, the whole width, is the last one.
 typedef struct { OptCell cell; bool full; } OptItem;
 static const struct { UiStr title; OptItem items[8]; int n; } kOptGroups[] = {
-  { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false } }, 2 },
+  { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false }, { OPT_THEME, false } }, 3 },
   { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true } }, 4 },
   { kStrOptScreen, { { OPT_DISPLAY, false }, { OPT_WIDE, false }, { OPT_HUD, true }, { OPT_FPS, false }, { OPT_PACING, false }, { OPT_HUD_SPREAD, true } }, 6 },
   { kStrOptPlay, { { OPT_CONTROLS, true }, { OPT_AUTO_BOMB, true }, { OPT_CHARGE_PULL, true }, { OPT_AUTO_RUN, true }, { OPT_HEAVY, true }, { OPT_AIR_SPIN, true }, { OPT_AUTO_SPACE, true }, { OPT_REDUX, true } }, 8 },
@@ -1531,7 +1699,7 @@ static const UiStr kOptInfo[OPT_COUNT + 1] = {
   [OPT_HUD] = kStrOptInfoHud, [OPT_NOTES] = kStrOptInfoNotes, [OPT_SPOILERS] = kStrOptInfoSpoilers,
   [OPT_CONTROLS] = kStrOptInfoControls, [OPT_AUTO_BOMB] = kStrOptInfoAutoBomb, [OPT_CHARGE_PULL] = kStrOptInfoChargePull, [OPT_AUTO_RUN] = kStrOptInfoAutoRun,
   [OPT_HUD_SPREAD] = kStrOptInfoHudSpread, [OPT_HEAVY] = kStrOptInfoHeavy, [OPT_AIR_SPIN] = kStrOptInfoAirSpin, [OPT_AUTO_SPACE] = kStrOptInfoAutoSpace, [OPT_REDUX] = kStrOptInfoRedux,
-  [OPT_VOLUME] = kStrOptInfoVolume, [OPT_MUSIC] = kStrOptInfoMusic, [OPT_SFX] = kStrOptInfoSfx,
+  [OPT_VOLUME] = kStrOptInfoVolume, [OPT_MUSIC] = kStrOptInfoMusic, [OPT_SFX] = kStrOptInfoSfx, [OPT_THEME] = kStrOptInfoTheme,
   [OPT_RESET] = kStrOptInfoReset, [kOptHelpInfo] = kStrOptInfoHelp,
 };
 // slider: the kOptSliders cell the touch went down on (-1 none); sliding: it moved sideways and drags the value.
@@ -1612,7 +1780,14 @@ static Rect ReduxCellRect(void) {
 }
 
 static void DrawOptCell(Surface s, Rect r, const char *label, const char *value, uint32_t value_col) {
-  UiDrawBox(s, r, RGB(24, 32, 50), RGB(50, 80, 130), Pressed(r));
+  if (UiClassic()) {   // a panel, the value as the pause screen's items: orange, or grey for an option that is off
+    UiDrawBox(s, r, COL_CELL, COL_CELL_EDGE, Pressed(r));
+    UiDrawText(s, r.x + 6, r.y + 5, 1, COL_TEXT, label);
+    if (*value) UiFillRect(s, r.x + 4, r.y + 15, r.w - 8, 11, value_col == COL_DIM ? RGB(107, 107, 107) : COL_ON);
+    UiDrawText(s, r.x + 6, r.y + 17, 1, RGB(0, 0, 0), value);
+    return;
+  }
+  UiDrawBox(s, r, COL_CELL, COL_CELL_EDGE, Pressed(r));
   UiDrawText(s, r.x + 6, r.y + 5, 1, COL_TEXT, label);
   UiDrawText(s, r.x + 6, r.y + 17, 1, value_col, value);
 }
@@ -1649,9 +1824,16 @@ static int DrawWrapped(Surface s, int x, int y, int chars, int lines, uint32_t c
 
 // A group's title, with a line from it to the list's right edge (only the line without a title).
 static void DrawOptHead(Surface s, int y, const char *title) {
-  if (title) UiDrawText(s, kOptX + 2, y + 4, 1, COL_ACCENT, title);
   const int x = title ? kOptX + 2 + UiTextWidth(title, 1) + 6 : kOptX;
-  UiFillRect(s, x, y + 7, kOptX + 2 * kOptColW + kOptGap - x, 1, RGB(50, 80, 130));
+  if (UiClassic()) {   // off the grid, and the line a pipe
+    const int w = kOptX + 2 * kOptColW + kOptGap - x;
+    if (title) UiFillRect(s, kOptX, y + 1, x - kOptX, 12, COL_BG);
+    UiFillRect(s, x, y + 6, w, 3, COL_FAINT);
+    UiFillRect(s, x, y + 7, w, 1, COL_CELL_EDGE);
+  }
+  if (title) UiDrawText(s, kOptX + 2, y + 4, 1, UiClassic() ? COL_TEXT : COL_ACCENT, title);
+  if (UiClassic()) return;
+  UiFillRect(s, x, y + 7, kOptX + 2 * kOptColW + kOptGap - x, 1, COL_CELL_EDGE);
 }
 
 // The cells whose value is a bar to drag: HUD SPREAD (#63) and the sound's volumes (#67). A touch on one
@@ -1686,11 +1868,12 @@ static bool SliderLive(const OptSlider *sl) {
 static void DrawSliderCell(Surface s, const OptSlider *sl) {
   const Rect r = OptRect(sl->cell), b = SliderBarRect(sl);
   const bool on = SliderLive(sl);
-  UiDrawBox(s, r, RGB(24, 32, 50), RGB(50, 80, 130), false);
+  const uint32_t lit = UiClassic() ? COL_ON : COL_GOOD;
+  UiDrawBox(s, r, COL_CELL, COL_CELL_EDGE, false);
   UiDrawText(s, r.x + 6, r.y + 5, 1, on ? COL_TEXT : COL_DIM, Tr(sl->label));
   const int fill = (b.w - 1) * *sl->value / sl->max;
   UiFillRect(s, b.x, b.y + 1, b.w, b.h - 2, RGB(50, 60, 85));
-  UiFillRect(s, b.x, b.y + 1, fill, b.h - 2, on ? COL_GOOD : COL_DIM);
+  UiFillRect(s, b.x, b.y + 1, fill, b.h - 2, on ? lit : COL_DIM);
   if (sl->max > 100) {   // a tick at 100 %, the original's level
     const int t = b.x + (b.w - 1) * 100 / sl->max;
     UiFillRect(s, t, b.y - 1, 1, b.h + 2, on ? COL_TEXT : COL_DIM);
@@ -1698,7 +1881,7 @@ static void DrawSliderCell(Surface s, const OptSlider *sl) {
   UiFillRect(s, b.x + fill - 2, b.y - 2, 5, b.h + 4, on ? COL_TEXT : COL_DIM);
   char buf[8];
   snprintf(buf, sizeof(buf), "%d%%", *sl->value);
-  UiDrawText(s, r.x + r.w - 6 - UiTextWidth(buf, 1), r.y + 17, 1, on ? COL_GOOD : COL_DIM, buf);
+  UiDrawText(s, r.x + r.w - 6 - UiTextWidth(buf, 1), r.y + 17, 1, on ? lit : COL_DIM, buf);
 }
 
 static void DrawOnOffCell(Surface s, OptCell c, UiStr label, bool on) {
@@ -1707,6 +1890,10 @@ static void DrawOnOffCell(Surface s, OptCell c, UiStr label, bool on) {
 
 static void DrawOptions(Surface s) {
   OptClampScroll();   // lays the list out too
+  if (UiClassic()) {
+    const char *title = UiLang_Get("options", "OPTION MODE");
+    UiClassic_Frame(s, 26, 182, title ? title : "OPTION MODE");
+  }
   UiClipY(kOptY0, kOptY1);
   for (int g = 0; g < kOptGroupCount; g++) DrawOptHead(s, kOptY0 + g_opt_head_y[g] - g_opt_scroll,
                                                           kOptGroups[g].title == kStrCount ? NULL : Tr(kOptGroups[g].title));
@@ -1717,10 +1904,10 @@ static void DrawOptions(Surface s) {
   // AUDIO: a tap switches the sound; the loudspeaker beside the value shows it.
   const Rect ar = OptRect(OPT_AUDIO);
   DrawOptCell(s, ar, Tr(kStrAudio), Tr(g_ui.audio_on ? kStrOn : kStrOff), g_ui.audio_on ? COL_GOOD : COL_DIM);
-  DrawSpeaker(s, ar.x + ar.w - 14, ar.y + 20, g_ui.audio_on, g_ui.audio_on ? COL_GOOD : COL_DIM);
+  DrawSpeaker(s, ar.x + ar.w - 14, ar.y + 20, g_ui.audio_on, UiClassic() ? RGB(0, 0, 0) : g_ui.audio_on ? COL_GOOD : COL_DIM);
   // CONTROLS, and beside it "?": what each button does in both schemes (MODAL_CONTROLS).
   DrawOptCell(s, ControlsCellRect(), Tr(kStrControls), Tr(ModernControls_On() ? kStrModern : kStrClassic), COL_GOOD);
-  UiDrawBoxLabel(s, ControlsHelpRect(), RGB(24, 32, 50), RGB(50, 80, 130), COL_ACCENT, Pressed(ControlsHelpRect()), "?");
+  UiDrawBoxLabel(s, ControlsHelpRect(), COL_CELL, COL_CELL_EDGE, COL_ACCENT, Pressed(ControlsHelpRect()), "?");
   // The play aids, both schemes: the bomb button held in the morph ball climbs by itself (auto_bomb.c), and
   // the charge beam pulls in the drops (sm_rtl.h, g_rtl_charge_pull; off by default).
   DrawOnOffCell(s, OPT_AUTO_BOMB, kStrAutoBomb, AutoBomb_On());
@@ -1735,13 +1922,14 @@ static void DrawOptions(Surface s) {
   DrawOnOffCell(s, OPT_AUTO_SPACE, kStrAutoSpace, g_rtl_auto_space_jump);
   // Super Metroid Redux's changes to the game itself (sm_rtl.h, g_rtl_redux, P4.26; off by default).
   DrawOptCell(s, ReduxCellRect(), Tr(kStrRedux), Tr(g_rtl_redux ? kStrOn : kStrOff), g_rtl_redux ? COL_GOOD : COL_DIM);
-  UiDrawBoxLabel(s, ReduxHelpRect(), RGB(24, 32, 50), RGB(50, 80, 130), COL_ACCENT, Pressed(ReduxHelpRect()), "?");
+  UiDrawBoxLabel(s, ReduxHelpRect(), COL_CELL, COL_CELL_EDGE, COL_ACCENT, Pressed(ReduxHelpRect()), "?");
 
   const Rect fr = OptRect(OPT_FPS);
   DrawOptCell(s, fr, "FPS", "", COL_TEXT);
   DrawFpsCornerIcon(s, fr, g_ui.fps_overlay);
   DrawOptCell(s, OptRect(OPT_LANGUAGE), Tr(kStrLanguage), UiLang_Name(g_ui_lang), COL_GOOD);
   DrawOnOffCell(s, OPT_SPOILERS, kStrSpoilers, g_show_spoilers);
+  DrawOptCell(s, OptRect(OPT_THEME), Tr(kStrTheme), Tr(UiClassic() ? kStrClassic : kStrModern), COL_GOOD);
   DrawOptCell(s, OptRect(OPT_DISPLAY), Tr(kStrDisplay), Tr(g_ui.pixel_perfect ? kStrPixelP : kStrScaled), COL_GOOD);
   DrawOptCell(s, OptRect(OPT_WIDE), Tr(kStrView), Tr(g_ui.wide ? kStrViewWide : kStrViewOriginal), g_ui.wide ? COL_GOOD : COL_DIM);
   DrawOptCell(s, OptRect(OPT_AUTO_UPDATE), Tr(kStrUpdate), Tr(g_ui.auto_update ? kStrAuto : kStrNo),
@@ -1768,12 +1956,13 @@ static void DrawOptions(Surface s) {
   DrawOptCell(s, OptRect(OPT_NOTES), Tr(kStrWhatsNew), Updater_RemoteTag(), COL_DIM);
   for (int i = 0; i < kOptSliderCount; i++) DrawSliderCell(s, &kOptSliders[i]);
   const Rect rr = OptRect(OPT_RESET);
-  UiDrawBoxLabel(s, rr, RGB(64, 22, 22), RGB(180, 60, 60), RGB(255, 150, 150), Pressed(rr), Tr(kStrResetGame));
+  UiDrawBoxLabel(s, rr, COL_DANGER, COL_DANGER_EDGE, COL_DANGER_TEXT, Pressed(rr), Tr(kStrResetGame));
 
   // The version in two lines: the port's, then the ROM's (and the debug build's mark).
   const int iy = rr.y + kOptPitch + 2, cx = kOptX + kOptColW + kOptGap / 2;
   char buf[96];
   snprintf(buf, sizeof(buf), "SUPER METROID 3DS %s", g_rom_info.version);
+  if (UiClassic()) UiFillRect(s, kOptX, iy - 2, 2 * kOptColW + kOptGap, 21, COL_BG);
   UiDrawTextCentered(s, cx, iy, RGB(90, 115, 145), buf);
   snprintf(buf, sizeof(buf), "ROM %.8s%s%s", g_rom_info.rom_sha1, g_rom_info.rom_had_header ? " (HEADER)" : "",
            DEBUG_TOOLS ? "   DEBUG TOOLS BUILD" : "");
@@ -1781,7 +1970,7 @@ static void DrawOptions(Surface s) {
   UiNoClip();
 
   // What the cell last tapped does (a hint until then), under a line.
-  UiFillRect(s, kOptX, kOptInfoY - 2, 2 * kOptColW + kOptGap, 1, RGB(50, 80, 130));
+  if (!UiClassic()) UiFillRect(s, kOptX, kOptInfoY - 2, 2 * kOptColW + kOptGap, 1, COL_CELL_EDGE);
   DrawWrapped(s, kOptX + 2, kOptInfoY + 2, kOptInfoChars, kOptInfoLines, g_opt_info < 0 ? COL_DIM : COL_TEXT,
               Tr(g_opt_info < 0 ? kStrOptInfoNone : kOptInfo[g_opt_info]));
 
@@ -1790,8 +1979,7 @@ static void DrawOptions(Surface s) {
     const int track = kOptY1 - kOptY0;
     int thumb = track * track / (track + max);
     if (thumb < 16) thumb = 16;
-    UiFillRect(s, kOptBarX, kOptY0, kOptBarW, track, RGB(60, 24, 36));
-    UiFillRect(s, kOptBarX, kOptY0 + g_opt_scroll * (track - thumb) / max, kOptBarW, thumb, RGB(80, 160, 240));
+    UiDrawScroll(s, kOptBarX, kOptY0, kOptBarW, track, kOptY0 + g_opt_scroll * (track - thumb) / max, thumb);
   }
 }
 
@@ -1848,6 +2036,7 @@ static void OptionsTap(int x, int y) {
     case OPT_AUTO_SPACE: g_rtl_auto_space_jump = !g_rtl_auto_space_jump; break;
     case OPT_REDUX: g_rtl_redux = !g_rtl_redux; break;
     case OPT_SPOILERS: g_show_spoilers = !g_show_spoilers; break;
+    case OPT_THEME: UiTheme_Set((UiTheme)((g_ui_theme + 1) % kThemeCount)); break;
     case OPT_NOTES: OpenNotes(); break;
     case OPT_UPDATES: Updater_CheckNow(); break;   // a newer build asks (the prompt); the result shows in the cell
     case OPT_RESET: g_modal = MODAL_RESET; break;
@@ -1924,12 +2113,11 @@ static Rect YesRect(void) { return (Rect){ 56, 136, 96, 24 }; }
 static Rect NoRect(void) { return (Rect){ 168, 136, 96, 24 }; }
 
 static void DrawResetModal(Surface s) {
-  UiFillRect(s, 40, 76, 240, 96, COL_MODAL_EDGE);
-  UiFillRect(s, 41, 77, 238, 94, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 40, 76, 240, 96 }, false);
   UiDrawTextCentered(s, SCREEN_W / 2, 90, COL_TITLE, Tr(kStrResetQuestion));
   UiDrawTextCentered(s, SCREEN_W / 2, 108, COL_DIM, Tr(kStrResetLost1));
   UiDrawTextCentered(s, SCREEN_W / 2, 118, COL_DIM, Tr(kStrResetLost2));
-  UiDrawBoxLabel(s, YesRect(), RGB(64, 22, 22), RGB(180, 60, 60), RGB(255, 150, 150), Pressed(YesRect()), Tr(kStrReset));
+  UiDrawBoxLabel(s, YesRect(), COL_DANGER, COL_DANGER_EDGE, COL_DANGER_TEXT, Pressed(YesRect()), Tr(kStrReset));
   UiDrawBoxLabel(s, NoRect(), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(NoRect()), Tr(kStrCancel));
 }
 
@@ -2110,15 +2298,14 @@ static Rect ControlsResetRect(void) { return (Rect){ 80, 30, 64, 16 }; }
 
 static void DrawControlsModal(Surface s) {
   enum { kTextX = 100 };
-  UiFillRect(s, 8, 26, 304, 210, COL_MODAL_EDGE);
-  UiFillRect(s, 9, 27, 302, 208, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 8, 26, 304, 210 }, false);
   UiDrawText(s, 16, 34, 1, COL_TITLE, Tr(kStrControls));
   UiDrawBoxLabel(s, ControlsResetRect(), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(ControlsResetRect()), Tr(kStrReset));
   for (int i = 0; i < 2; i++) {
     const Rect t = ControlsTabRect(i);
     const bool on = (i == 1) == g_controls_help_modern;
-    UiDrawBoxLabel(s, t, on ? RGB(28, 54, 44) : COL_BOX, on ? RGB(90, 220, 150) : COL_BOX_EDGE,
-                   on ? RGB(180, 255, 210) : COL_DIM, Pressed(t), Tr(i ? kStrModern : kStrClassic));
+    UiDrawBoxLabel(s, t, on ? COL_SEL : COL_BOX, on ? COL_SEL_EDGE : COL_BOX_EDGE,
+                   on ? COL_SEL_TEXT : COL_DIM, Pressed(t), Tr(i ? kStrModern : kStrClassic));
   }
   ControlsRow rows[kControlsRows];
   const int n = ControlsRows(rows);
@@ -2171,13 +2358,12 @@ static Rect StatusHelpCloseRect(void) { return (Rect){ 116, 214, 88, 18 }; }
 static int DrawWrapped(Surface s, int x, int y, int chars, int lines, uint32_t col, const char *text);
 
 static void DrawStatusHelpModal(Surface s) {
-  UiFillRect(s, 8, 26, 304, 210, COL_MODAL_EDGE);
-  UiFillRect(s, 9, 27, 302, 208, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 8, 26, 304, 210 }, false);
   UiDrawText(s, 16, 32, 1, COL_TITLE, Tr(kStrStHelpTitle));
   // What can be touched: for both schemes, then for each (the one in use with its title green).
   const bool modern = ModernControls_On();
-  static const struct { UiStr head; UiStr paras[2]; int scheme; } kParts[] = {   // scheme: -1 both, 0 classic, 1 modern
-    { kStrStHelpBoth, { kStrStHelpReserve, kStrStHelpEquip }, -1 },
+  const struct { UiStr head; UiStr paras[2]; int scheme; } kParts[] = {   // scheme: -1 both, 0 classic, 1 modern
+    { kStrStHelpBoth, { kStrStHelpReserve, UiClassic() ? kStrStHelpEquipClassic : kStrStHelpEquip }, -1 },
     { kStrStHelpClassic, { kStrStHelpClassicTap, kStrCount }, 0 },
     { kStrStHelpModern, { kStrStHelpModernTap, kStrCount }, 1 },
   };
@@ -2224,14 +2410,13 @@ static void DrawReduxHelpModal(Surface s) {
     { kStrRxSpeed, { kStrRxSpeed1, kStrRxSpeed2, kStrRxSpeed3, kStrCount, kStrCount, kStrCount } },
     { kStrRxWeapons, { kStrRxWeapons1, kStrRxWeapons2, kStrRxWeapons3, kStrRxWeapons4, kStrCount, kStrCount } },
   };
-  UiFillRect(s, 8, 26, 304, 210, COL_MODAL_EDGE);
-  UiFillRect(s, 9, 27, 302, 208, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 8, 26, 304, 210 }, false);
   UiDrawText(s, 16, 32, 1, COL_TITLE, "SUPER METROID REDUX");
   for (int i = 0; i < kReduxTabs; i++) {
     const Rect t = ReduxTabRect(i);
     const bool on = i == g_redux_help_tab;
-    UiDrawBoxLabel(s, t, on ? RGB(28, 54, 44) : COL_BOX, on ? RGB(90, 220, 150) : COL_BOX_EDGE,
-                   on ? RGB(180, 255, 210) : COL_DIM, Pressed(t), Tr(kTabs[i].title));
+    UiDrawBoxLabel(s, t, on ? COL_SEL : COL_BOX, on ? COL_SEL_EDGE : COL_BOX_EDGE,
+                   on ? COL_SEL_TEXT : COL_DIM, Pressed(t), Tr(kTabs[i].title));
   }
   int y = 70;
   for (int k = 0; k < kReduxMaxPoints && kTabs[g_redux_help_tab].points[k] != kStrCount; k++) {
@@ -2288,9 +2473,8 @@ static void DrawItemsCount(Surface s, int x, int y, int got, int all, uint32_t c
 }
 
 static void DrawItemsModal(Surface s) {
-  static const uint32_t kKindCol[kSmPickupKinds] = { COL_ENERGY, COL_MISSILE, COL_SUPER, COL_PBOMB, COL_RESERVE, COL_TEXT };
-  UiFillRect(s, 8, 26, 304, 210, COL_MODAL_EDGE);
-  UiFillRect(s, 9, 27, 302, 208, COL_MODAL);
+  const uint32_t kKindCol[kSmPickupKinds] = { COL_ENERGY, COL_MISSILE, COL_SUPER, COL_PBOMB, COL_RESERVE, COL_TEXT };
+  UiDrawWindow(s, (Rect){ 8, 26, 304, 210 }, false);
 
   int sum_all[kSmPickupKinds] = { 0 }, sum_got[kSmPickupKinds] = { 0 }, all_total = 0, got_total = 0;
   int all[kItemsAreas][kSmPickupKinds], got[kItemsAreas][kSmPickupKinds];
@@ -2324,9 +2508,9 @@ static void DrawItemsModal(Surface s) {
     const bool total_row = a == kItemsAreas, picked = a == g_items_area;
     const int *ra = total_row ? sum_all : all[a], *rg = total_row ? sum_got : got[a];
     if (total_row) UiFillRect(s, r.x, r.y - 1, r.w, 1, COL_BORDER);
-    else UiFillRect(s, r.x, r.y, r.w, r.h, picked ? RGB(28, 54, 44) : (a & 1) ? COL_MODAL : COL_PANEL);
-    if (picked) UiFrameRect(s, r.x, r.y, r.w, r.h, RGB(90, 220, 150));
-    UiDrawText(s, 14, r.y + 3, 1, total_row ? COL_TITLE : picked ? RGB(180, 255, 210) : COL_TEXT,
+    else UiFillRect(s, r.x, r.y, r.w, r.h, picked ? COL_ROW : (a & 1) ? COL_MODAL : COL_PANEL);
+    if (picked) UiFrameRect(s, r.x, r.y, r.w, r.h, COL_ROW_EDGE);
+    UiDrawText(s, 14, r.y + 3, 1, total_row ? COL_TITLE : picked ? COL_ROW_TEXT : COL_TEXT,
                total_row ? Tr(kStrTotalShort) : TrAreaShort(a));
     int row_all = 0, row_got = 0;
     for (int k = 0; k < kSmPickupKinds; k++) {
@@ -2453,8 +2637,7 @@ static void NotesScrollToBar(int y) {
 }
 
 static void DrawNotes(Surface s) {
-  UiFillRect(s, 6, 26, 308, 210, COL_TITLE);
-  UiFillRect(s, 8, 28, 304, 206, RGB(8, 11, 20));
+  UiDrawWindow(s, (Rect){ 6, 26, 308, 210 }, true);
   UiDrawText(s, 14, 34, 1, COL_TITLE, Tr(kStrWhatsNew));
   const char *tag = Updater_RemoteTag();
   UiDrawText(s, 306 - 6 * (int)strlen(tag), 34, 1, COL_DIM, tag);
@@ -2468,7 +2651,7 @@ static void DrawNotes(Surface s) {
       const int y = kNotesY0 + 2 - g_notes_scroll + i * kNotesPitch;
       if (y + kNotesPitch <= kNotesY0) continue;
       if (y >= kNotesY1) break;
-      UiDrawText(s, 14, y, 1, g_notes_head[i] ? COL_TITLE : RGB(220, 235, 255), g_notes_lines[i]);
+      UiDrawText(s, 14, y, 1, g_notes_head[i] ? COL_TITLE : COL_CARD_TEXT, g_notes_lines[i]);
     }
     UiNoClip();
     const int max = NotesMaxScroll();
@@ -2476,8 +2659,7 @@ static void DrawNotes(Surface s) {
       const int track = kNotesY1 - kNotesY0;
       int thumb = track * track / (track + max);
       if (thumb < 16) thumb = 16;
-      UiFillRect(s, kNotesBarX, kNotesY0, kNotesBarW, track, RGB(60, 24, 36));
-      UiFillRect(s, kNotesBarX, kNotesY0 + g_notes_scroll * (track - thumb) / max, kNotesBarW, thumb, RGB(80, 160, 240));
+      UiDrawScroll(s, kNotesBarX, kNotesY0, kNotesBarW, track, kNotesY0 + g_notes_scroll * (track - thumb) / max, thumb);
     }
   }
   UiDrawBoxLabel(s, NotesCloseRect(), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(NotesCloseRect()), Tr(kStrClose));
@@ -2521,8 +2703,7 @@ static void DrawUpdatePrompt(Surface s) {
   if (prompt == UPD_PROMPT_NONE || g_modal == MODAL_NOTES) return;   // the notes window has the screen
   const bool notes = prompt == UPD_PROMPT_ASK_INSTALL && NotesAvailable();
   const int h = notes ? 120 : 96;
-  UiFillRect(s, 40, 76, 240, h, COL_MODAL_EDGE);
-  UiFillRect(s, 41, 77, 238, h - 2, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 40, 76, 240, h }, false);
   char line[64];
   switch (prompt) {
   case UPD_PROMPT_ASK_INSTALL:
@@ -2615,19 +2796,18 @@ static void OpenReport(ReportKind kind) {
 
 static void DrawReportModal(Surface s) {
   static const char *const kKind[] = { "SCREEN DUMP", "FRAME DUMP", "SCENE REC" };
-  UiFillRect(s, 10, 26, 300, 210, COL_MODAL_EDGE);
-  UiFillRect(s, 11, 27, 298, 208, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 10, 26, 300, 210 }, false);
   UiDrawText(s, 20, 33, 1, COL_TITLE, "WHAT IS WRONG?");
   UiDrawTextf(s, 20, 45, COL_DIM, "%s - THE GAME IS PAUSED", kKind[g_report_kind]);
   for (int i = 0; i < kReportReasonCount; i++) {
     const Rect r = ReasonRect(i);
-    UiDrawBoxLabel(s, r, RGB(24, 32, 50), RGB(50, 80, 130), COL_TEXT, Pressed(r), kReportReasons[i]);
+    UiDrawBoxLabel(s, r, COL_CELL, COL_CELL_EDGE, COL_TEXT, Pressed(r), kReportReasons[i]);
   }
-  UiDrawBoxLabel(s, CustomRect(), RGB(30, 55, 90), RGB(90, 160, 240), RGB(180, 225, 255), Pressed(CustomRect()),
+  UiDrawBoxLabel(s, CustomRect(), COL_PRIMARY, COL_PRIMARY_EDGE, COL_PRIMARY_TEXT, Pressed(CustomRect()),
                  "WRITE IT...");
   const Rect cancel = ReportCancelRect();
   if (g_report_kind != REPORT_SCENE_REC) {
-    UiDrawBoxLabel(s, cancel, RGB(64, 22, 22), RGB(180, 60, 60), RGB(255, 150, 150), Pressed(cancel), "CANCEL");
+    UiDrawBoxLabel(s, cancel, COL_DANGER, COL_DANGER_EDGE, COL_DANGER_TEXT, Pressed(cancel), "CANCEL");
     UiDrawTextCentered(s, SCREEN_W / 2, 216, COL_FAINT, "CANCEL WRITES NOTHING");
     return;
   }
@@ -2638,7 +2818,7 @@ static void DrawReportModal(Surface s) {
     const int len = 11 - (dy < 0 ? -dy : dy) * 11 / 6;
     if (len > 0) UiFillRect(s, rx - 4, ry + dy, len, 1, RGB(120, 230, 140));
   }
-  UiDrawBox(s, cancel, RGB(64, 22, 22), RGB(180, 60, 60), Pressed(cancel));
+  UiDrawBox(s, cancel, COL_DANGER, COL_DANGER_EDGE, Pressed(cancel));
   const int cx = cancel.x + cancel.w / 2, cy = cancel.y + cancel.h / 2;
   for (int d = -5; d <= 5; d++) {   // a cross: both diagonals, 2 px thick
     UiFillRect(s, cx + d - 1, cy + d - 1, 2, 2, RGB(255, 110, 110));
@@ -2717,7 +2897,7 @@ static Rect SideRect(int i) {
 
 static void DrawToolCell(Surface s, int i, const char *label, const char *state, uint32_t state_col) {
   const Rect r = ToolRect(i);
-  UiDrawBox(s, r, RGB(24, 32, 50), RGB(50, 80, 130), Pressed(r));
+  UiDrawBox(s, r, COL_CELL, COL_CELL_EDGE, Pressed(r));
   UiDrawText(s, r.x + 6, r.y + 3, 1, COL_TEXT, label);
   UiDrawText(s, r.x + 6, r.y + 13, 1, state_col, state);
 }
@@ -2740,8 +2920,7 @@ static void DrawSideButton(Surface s, int i, bool running) {
 }
 
 static void DrawToolsModal(Surface s) {
-  UiFillRect(s, 10, 26, 300, 210, COL_MODAL_EDGE);
-  UiFillRect(s, 11, 27, 298, 208, COL_MODAL);
+  UiDrawWindow(s, (Rect){ 10, 26, 300, 210 }, false);
   UiDrawText(s, 20, 33, 1, COL_TITLE, "DEBUG TOOLS");
   const uint32_t act = RGB(140, 170, 210), opt = RGB(255, 215, 0);
   DrawToolCell(s, TOOL_DUMP, "SCREEN DUMP", "DUMP SET", act);
@@ -2929,7 +3108,7 @@ static void DrawDebug(Surface s, const UiPerf *p) {
   if (p->gpu_reason) UiDrawTextf(s, 8, y, COL_WARN, "LAST FALLBACK: %s", p->gpu_reason);
   y += 12;
   if (p->gpu_calibration) UiDrawTextf(s, 8, y, COL_DIM, "%s", p->gpu_calibration);
-  UiDrawBoxLabel(s, ToolsButtonRect(), RGB(30, 55, 90), RGB(90, 160, 240), RGB(180, 225, 255), Pressed(ToolsButtonRect()),
+  UiDrawBoxLabel(s, ToolsButtonRect(), COL_PRIMARY, COL_PRIMARY_EDGE, COL_PRIMARY_TEXT, Pressed(ToolsButtonRect()),
                  "DEBUG TOOLS");
 }
 
@@ -3080,15 +3259,15 @@ static void DrawPadlock(Surface s, int x, int y, bool open) {
 
 static void DrawCard(Surface s, int y, const RaAchievement *a) {
   const int x = kRaCardX;
-  UiFillRect(s, x, y, kRaCardW, kRaCardH, a->unlocked ? RGB(35, 120, 65) : RGB(35, 45, 65));
-  UiFillRect(s, x + 1, y + 1, kRaCardW - 2, kRaCardH - 2, a->unlocked ? RGB(16, 38, 26) : RGB(18, 22, 34));
-  UiFillRect(s, x + 1, y + 1, 30, 30, a->unlocked ? RGB(80, 255, 120) : RGB(60, 75, 100));
+  UiFillRect(s, x, y, kRaCardW, kRaCardH, a->unlocked ? COL_DONE_EDGE : COL_CARD_EDGE);
+  UiFillRect(s, x + 1, y + 1, kRaCardW - 2, kRaCardH - 2, a->unlocked ? COL_DONE : COL_CARD);
+  UiFillRect(s, x + 1, y + 1, 30, 30, a->unlocked ? COL_DONE_MARK : COL_LOCKED_MARK);
   DrawBadge(s, x + 2, y + 2, kRaBadgeSmall, a);
   char buf[96];
   ClipText(buf, sizeof(buf), a->title, 40);
-  UiDrawText(s, x + 36, y + 6, 1, a->unlocked ? RGB(140, 240, 170) : RGB(220, 235, 255), buf);
+  UiDrawText(s, x + 36, y + 6, 1, a->unlocked ? COL_DONE_TITLE : COL_CARD_TEXT, buf);
   snprintf(buf, sizeof(buf), Tr(kStrRaPoints), (unsigned)a->points);
-  UiDrawText(s, x + 36, y + 19, 1, a->unlocked ? RGB(120, 255, 160) : RGB(140, 160, 190), buf);
+  UiDrawText(s, x + 36, y + 19, 1, a->unlocked ? COL_DONE_TEXT : RGB(140, 160, 190), buf);
   DrawPadlock(s, x + kRaCardW - 13, y + 4, a->unlocked);
   DrawTypeIcon(s, x + kRaCardW - 15, y + 16, a->type, !a->unlocked);
 }
@@ -3119,7 +3298,7 @@ static void DrawAchievements(Surface s) {
   UiDrawBoxLabel(s, RaCellRect(0), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(RaCellRect(0)),
                  Tr(RaLoggedIn() ? kStrRaLogout : kStrRaLogin));
   snprintf(buf, sizeof(buf), "%s: %s", Tr(kStrRaAchievements), Tr(on ? kStrOn : kStrOff));
-  UiDrawBoxLabel(s, RaCellRect(1), on ? RGB(20, 70, 40) : COL_BOX, on ? COL_ON : COL_BOX_EDGE, COL_TEXT,
+  UiDrawBoxLabel(s, RaCellRect(1), on ? COL_ON_BOX : COL_BOX, on ? COL_ON_EDGE : COL_BOX_EDGE, COL_TEXT,
                  Pressed(RaCellRect(1)), buf);
   Rect notice = RaCellRect(2);
   notice.w -= RaPreviewRect().w + 2;
@@ -3130,7 +3309,7 @@ static void DrawAchievements(Surface s) {
   for (int i = 0; i < 4; i++) UiFillRect(s, p.x + 8 + i, p.y + 4 + i, 1, 8 - 2 * i, COL_GOOD);
   const bool snd = RetroAch_Sound();
   snprintf(buf, sizeof(buf), "%s: %s", Tr(kStrRaSound), Tr(snd ? kStrOn : kStrOff));
-  UiDrawBoxLabel(s, RaCellRect(3), snd ? RGB(20, 70, 40) : COL_BOX, snd ? COL_ON : COL_BOX_EDGE, COL_TEXT,
+  UiDrawBoxLabel(s, RaCellRect(3), snd ? COL_ON_BOX : COL_BOX, snd ? COL_ON_EDGE : COL_BOX_EDGE, COL_TEXT,
                  Pressed(RaCellRect(3)), buf);
 
   const int n = RetroAch_Count();
@@ -3144,10 +3323,10 @@ static void DrawAchievements(Surface s) {
   UiDrawText(s, 8, 92, 1, COL_GOOD, buf);
   // The order, and its direction as a chevron (down = descending).
   static const UiStr kSorts[kRaSortCount] = { kStrRaSortDefault, kStrRaSortTitle, kStrRaSortPoints, kStrRaSortRecent };
-  UiDrawBoxLabel(s, RaSortRect(), RGB(24, 40, 70), RGB(70, 110, 170), RGB(190, 220, 255), Pressed(RaSortRect()),
+  UiDrawBoxLabel(s, RaSortRect(), COL_SORT, COL_SORT_EDGE, COL_SORT_TEXT, Pressed(RaSortRect()),
                  Tr(kSorts[RetroAch_Sort()]));
   const Rect d = RaDirRect();
-  UiDrawBox(s, d, RGB(24, 40, 70), RGB(70, 110, 170), Pressed(d));
+  UiDrawBox(s, d, COL_SORT, COL_SORT_EDGE, Pressed(d));
   for (int row = 0; row < 4; row++) {
     const int w = 1 + 2 * (RetroAch_Descending() ? 3 - row : row);
     UiFillRect(s, d.x + d.w / 2 - w / 2, d.y + 4 + row * 2, w, 2, RGB(150, 200, 255));
@@ -3167,8 +3346,7 @@ static void DrawAchievements(Surface s) {
     const int track = kRaListY1 - kRaListY0;
     int thumb = track * track / (track + max);
     if (thumb < 16) thumb = 16;
-    UiFillRect(s, kRaBarX, kRaListY0, kRaBarW, track, RGB(60, 24, 36));
-    UiFillRect(s, kRaBarX, kRaListY0 + g_ra_scroll * (track - thumb) / max, kRaBarW, thumb, RGB(80, 160, 240));
+    UiDrawScroll(s, kRaBarX, kRaListY0, kRaBarW, track, kRaListY0 + g_ra_scroll * (track - thumb) / max, thumb);
   }
 }
 
@@ -3234,16 +3412,15 @@ static void AchievementsTouchUp(void) {
 // points, state with the unlock date, type, and the whole description.
 static void DrawRaDetail(Surface s) {
   const RaAchievement *a = &g_ra_detail;
-  UiFillRect(s, 6, 26, 308, 210, COL_TITLE);
-  UiFillRect(s, 8, 28, 304, 206, RGB(8, 11, 20));
-  UiFillRect(s, 16, 36, kRaBadgeBig + 4, kRaBadgeBig + 4, a->unlocked ? RGB(80, 255, 120) : RGB(60, 75, 100));
+  UiDrawWindow(s, (Rect){ 6, 26, 308, 210 }, true);
+  UiFillRect(s, 16, 36, kRaBadgeBig + 4, kRaBadgeBig + 4, a->unlocked ? COL_DONE_MARK : COL_LOCKED_MARK);
   DrawBadge(s, 18, 38, kRaBadgeBig, a);
   const int tx = 18 + kRaBadgeBig + 10;
   const int lines = DrawWrapped(s, tx, 38, (306 - tx) / 6, 3, RGB(255, 230, 120), a->title);
   int y = 42 + lines * 10;
   char buf[64];
   snprintf(buf, sizeof(buf), Tr(kStrRaPoints), (unsigned)a->points);
-  UiDrawText(s, tx, y, 1, RGB(120, 255, 160), buf);
+  UiDrawText(s, tx, y, 1, COL_DONE_TEXT, buf);
   y += 12;
   UiDrawText(s, tx, y, 1, a->unlocked ? RGB(80, 255, 120) : RGB(150, 170, 200),
              Tr(a->unlocked ? kStrRaUnlockedState : kStrRaLockedState));
@@ -3258,7 +3435,7 @@ static void DrawRaDetail(Surface s) {
     DrawTypeIcon(s, 18, 114, a->type, false);
     UiDrawText(s, 36, 117, 1, RaTypeColor(a->type), Tr(kTypes[a->type]));
   }
-  DrawWrapped(s, 18, 136, 47, 7, RGB(220, 235, 255), a->description);
+  DrawWrapped(s, 18, 136, 47, 7, COL_CARD_TEXT, a->description);
   UiDrawBoxLabel(s, RaDetailCloseRect(), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(RaDetailCloseRect()), Tr(kStrClose));
 }
 
@@ -3303,7 +3480,7 @@ static void DrawUnlockNotice(Surface s) {
 
 typedef struct {
   int tab, pacing, audio, fps_overlay, pixel_perfect, wide, language, map_zoom, auto_update, update_beta, hud_hide, spoilers,
-      controls, missile, auto_bomb, charge_pull, auto_run, hud_spread, heavy, air_spin, auto_space, redux, volume, music_volume, sfx_volume;
+      controls, missile, auto_bomb, charge_pull, auto_run, hud_spread, heavy, air_spin, auto_space, redux, volume, music_volume, sfx_volume, theme;
   unsigned mapping;   // ModernControls_MappingKey
   unsigned classic[kClassicButtons];   // the original scheme's buttons (GameSettings_Buttons), all 0 while there is no setting
   int icon_cancel, moon_walk;          // the game's special settings (GameSettings_*), 0 while there is no setting
@@ -3315,7 +3492,7 @@ static SavedOptions CurrentOptions(void) {
   SavedOptions o = { g_tab, g_ui.pacing, g_ui.audio_on, g_ui.fps_overlay,
                      g_ui.pixel_perfect, g_ui.wide, g_ui_lang, g_map_zoom, g_ui.auto_update, g_ui.update_beta, g_ui.hud_auto_hide,
                      g_show_spoilers, ModernControls_On(), ModernControls_Missile(), AutoBomb_On(), g_rtl_charge_pull, AutoRun_On(), g_ui.hud_spread, g_rtl_heavy_physics, g_rtl_air_spin, g_rtl_auto_space_jump, g_rtl_redux,
-                     g_ui.volume, g_ui.music_volume, g_ui.sfx_volume, ModernControls_MappingKey(),
+                     g_ui.volume, g_ui.music_volume, g_ui.sfx_volume, g_ui_theme, ModernControls_MappingKey(),
                      { 0 }, 0, 0, g_debug_log, g_debug_log_direct, g_debug_ftp };
   if (GameSettings_Have()) {
     uint16_t b[kClassicButtons];
@@ -3336,11 +3513,11 @@ static void SaveConfig(void) {
   fprintf(f, "# Super Metroid 3DS options (written by the bottom screen)\n");
   fprintf(f, "tab=%d\npacing=%d\naudio=%d\nfps_overlay=%d\npixel_perfect=%d\nwide=%d\n"
           "language=%s\nmap_zoom=%d\nauto_update=%d\nupdate_beta=%d\nhud_auto_hide=%d\nspoilers=%d\ncontrols=%s\nmodern_missile=%d\nauto_bomb_jump=%d\ncharge_pull=%d\nauto_run=%d\nhud_spread=%d\nheavy_physics=%d\nair_spin=%d\nauto_space_jump=%d\nredux=%d\n"
-          "volume=%d\nmusic_volume=%d\nsfx_volume=%d\n",
+          "volume=%d\nmusic_volume=%d\nsfx_volume=%d\ntheme=%s\n",
           o.tab, o.pacing, o.audio, o.fps_overlay, o.pixel_perfect, o.wide,
           UiLang_Code(o.language), o.map_zoom, o.auto_update, o.update_beta, o.hud_hide, o.spoilers,
           o.controls ? "modern" : "classic", o.missile, o.auto_bomb, o.charge_pull, o.auto_run, o.hud_spread, o.heavy, o.air_spin, o.auto_space, o.redux,
-          o.volume, o.music_volume, o.sfx_volume);
+          o.volume, o.music_volume, o.sfx_volume, o.theme == kThemeClassic ? "classic" : "modern");
   // The modern buttons: each action's face button, and the action each weapon rides on (R + that button)
   // or its trigger (ZL, ZR).
   for (int a = 0; a < kModernActions; a++)
@@ -3419,6 +3596,10 @@ static void LoadConfig(void) {
     }
     if (sscanf(line, "controls=%15[^\r\n]", code) == 1) {
       SetControls(!strcmp(code, "modern"));
+      continue;
+    }
+    if (sscanf(line, "theme=%15[^\r\n]", code) == 1) {
+      UiTheme_Set(!strcmp(code, "classic") ? kThemeClassic : kThemePort);
       continue;
     }
     if (!strncmp(line, "classic_buttons=", 16)) {
@@ -3577,8 +3758,7 @@ void BottomUi_Busy(void) {
   // The buffer still holds the last frame of the UI: put the box over it and show it now.
   Surface s = UiDraw_Screen(GFX_BOTTOM);
   const Rect r = { 70, 98, 180, 40 };
-  UiFillRect(s, r.x, r.y, r.w, r.h, COL_MODAL_EDGE);
-  UiFillRect(s, r.x + 1, r.y + 1, r.w - 2, r.h - 2, COL_MODAL);
+  UiDrawWindow(s, r, false);
   UiDrawTextCentered(s, r.x + r.w / 2, r.y + 16, COL_TITLE, Tr(kStrWait));
   UiDraw_Present(GFX_BOTTOM, false);
   gfxFlushBuffers();
@@ -3622,7 +3802,7 @@ static void DrawBottom(const UiPerf *p) {
   g_drawing_overlay = false;
   if (g_toast[0]) {
     // On the map the bottom rows hold the warp buttons, so use the info line there.
-    const int y = g_tab == TAB_MAP && g_modal == MODAL_NONE ? 201 : SCREEN_H - 12;
+    const int y = g_tab == TAB_MAP && g_modal == MODAL_NONE ? MapTextY() : SCREEN_H - 12;
     const int w = g_tab == TAB_MAP && g_modal == MODAL_NONE ? 222 : SCREEN_W;
     UiFillRect(s, 0, y - 2, w, 12, COL_BG);
     UiDrawText(s, g_tab == TAB_MAP ? 4 : 8, y, 1, COL_WARN, g_toast);
@@ -3726,7 +3906,7 @@ static void LiveUpdate(const UiPerf *p) {
   Surface s = UiDraw_Screen(GFX_BOTTOM);
   if (g_tab == TAB_STATUS && GameTimeKey() != g_time_drawn) {
     DrawStatusTime(s);
-    PartAdd(kStatusTimeRect);
+    PartAdd(StatusTimeRect());
   } else if (g_tab == TAB_MAP && g_mark.valid && (bool)((p->frames / 15) & 1) != g_mark.on) {
     MarkSet(s, !g_mark.on);
     PartAdd(g_mark.r);
@@ -3958,7 +4138,7 @@ bool BottomUi_DrawTopPromptInto(uint32_t *px, int *w, int *h) {
   UiFillRect(s, 0, 0, kW, kTopPromptH, fill);
   UiDrawText(s, kX, y, 1, COL_TITLE, Tr(kStrIntroSkipTitle));
   y += 13;
-  static const struct { UiStr name, note; uint32_t note_col; } kRows[2] = {
+  const struct { UiStr name, note; uint32_t note_col; } kRows[2] = {
     { kStrIntroSkipCeres, kStrIntroSkipCeresNote, COL_DIM }, { kStrIntroSkipZebes, kStrIntroSkipZebesNote, COL_WARN },
   };
   for (int i = 0; i < 2; i++) {

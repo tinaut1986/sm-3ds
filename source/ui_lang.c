@@ -140,6 +140,8 @@ static const char *const kText[kStrCount] = {
   [kStrUpdFrom] = "%s > %s",
   // OPTIONS -> SPOILERS (ON / OFF): off hides the names of what Samus has not found and the item totals.
   [kStrSpoilers] = "SPOILERS",
+  // OPTIONS -> THEME: this screen's look, MODERN (the port's own) or CLASSIC (the game's pause screen).
+  [kStrTheme] = "THEME",
   // The items window (map tab): column heads of its table (energy and reserve tanks are "E" and "R"),
   // and the unique items of the area picked under it.
   [kStrArea] = "AREA",
@@ -184,6 +186,7 @@ static const char *const kText[kStrCount] = {
   [kStrStHelpBoth] = "BOTH CONTROL SCHEMES",
   [kStrStHelpReserve] = "AUTO / MANUAL: TAP IT TO SWITCH HOW THE RESERVE TANKS ARE USED.",
   [kStrStHelpEquip] = "ITEMS AND BEAMS: HOLD ONE DOWN TO SWITCH IT ON OR OFF, AS IN THE PAUSE MENU. GREEN IS ON, YELLOW IS OFF.",
+  [kStrStHelpEquipClassic] = "ITEMS AND BEAMS: HOLD ONE DOWN TO SWITCH IT ON OR OFF, AS IN THE PAUSE MENU. ORANGE IS ON, GREY IS OFF.",   // with THEME on CLASSIC
   [kStrStHelpClassic] = "CLASSIC CONTROLS",
   [kStrStHelpClassicTap] = "MISSILES, SUPER MISSILES, POWER BOMBS, GRAPPLING BEAM AND X-RAY SCOPE: TAP ONE TO SELECT IT, AS SELECT DOES, AND AGAIN TO PUT IT AWAY.",
   [kStrStHelpModern] = "MODERN CONTROLS",
@@ -235,6 +238,7 @@ static const char *const kText[kStrCount] = {
   [kStrOptInfoLanguage] = "THE LANGUAGE OF THIS SCREEN AND OF THE GAME'S TEXTS.",
   [kStrOptInfoAudio] = "THE GAME'S SOUND AND MUSIC, ON OR OFF.",
   [kStrOptInfoSpoilers] = "ON: THE MAP AND STATUS ALSO SHOW WHAT IS STILL TO BE FOUND (TOTALS, ITEMS NOT YET TAKEN).",
+  [kStrOptInfoTheme] = "THIS SCREEN'S LOOK. MODERN: THE PORT'S OWN. CLASSIC: LIKE THE GAME'S PAUSE SCREEN.",
   [kStrOptInfoDisplay] = "PIXEL PERFECT: THE GAME'S PIXELS AS THEY ARE, SHARP. SCALED: STRETCHED TO THE SCREEN'S HEIGHT.",
   [kStrOptInfoView] = "WIDE: MORE OF THE ROOM AT THE SIDES, FILLING THE TOP SCREEN'S WIDTH. ORIGINAL: THE SNES'S VIEW.",
   [kStrOptInfoHud] = "HIDDEN WITH ITS TAB: THE TOP SCREEN HIDES THE PART OF THE HUD THAT THE TAB OPEN DOWN HERE SHOWS.",
