@@ -82,15 +82,15 @@ static void TapTab(int slot) { Tap(4 + slot * 34 + 15, 12); }
 
 // The OPTIONS list (OptLayout in bottom_ui.c) scrolled to its top or its end by a drag, and a point in
 // each cell there.
-static void OptTop(void) {   // two drags too: the list is longer than one drag
-  for (int i = 0; i < 2; i++) BottomUi_TouchDown(160, 40), BottomUi_TouchMove(160, 239), BottomUi_TouchUp();
+static void OptTop(void) {   // three drags too: the list is longer than two
+  for (int i = 0; i < 3; i++) BottomUi_TouchDown(160, 40), BottomUi_TouchMove(160, 239), BottomUi_TouchUp();
 }
-static void OptEnd(void) {   // the list ends at y 204: two drags reach its end
-  for (int i = 0; i < 2; i++) BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 30), BottomUi_TouchUp();
+static void OptEnd(void) {   // the list ends at y 204: three drags reach its end
+  for (int i = 0; i < 3; i++) BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 30), BottomUi_TouchUp();
 }
-// SCREEN and PLAY where they were before the SOUND group (#67): the list scrolled 86 px from its top (the
-// drag starts on HUD, not on a bar).
-static void OptScreen(void) { OptTop(), BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 114), BottomUi_TouchUp(); }
+// SCREEN and PLAY where they were before the SOUND group (#67): the list scrolled 120 px from its top (the
+// drag starts below SOUND, not on a bar).
+static void OptScreen(void) { OptTop(), BottomUi_TouchDown(160, 200), BottomUi_TouchMove(160, 80), BottomUi_TouchUp(); }
 enum { kOptLanguageX = 20, kOptSpoilersX = 95, kOptGeneralY = 55 };   // at the top
 enum { kOptAudioX = 40, kOptSoundY = 110, kOptSound2Y = 144 };          // at the top: AUDIO | VOLUME, MUSIC | EFFECTS
 enum { kOptVolumeBarX = 166, kOptMusicBarX = 14, kOptSfxBarX = 166, kOptSliderW = 101 };   // a bar's 0 %, its length
