@@ -130,7 +130,8 @@ The title screen's demos replay recorded SNES input and show no buttons: unaffec
 
 - OPTIONS on the bottom screen: the first row is FRAMES | AUDIO (the loudspeaker drawn in AUDIO's
   cell) and CONTROLS: CLASSIC / MODERN with a "?" beside it (where AUDIO's loudspeaker was) that
-  opens a window with a tab per scheme and what each button does (`DrawControlsModal`): the
+  opens a window with a tab per scheme and what each button does (`DrawControlsModal`); choosing a
+  tab switches to that scheme, as the cell does (since v1.0.13): the
   original's buttons read from the game's configuration, the modern ones fixed. The cell:
   CONTROLS: CLASSIC / MODERN,
   `controls=` and `modern_missile=` in `config.ini`, switchable at any time (switching requests 0

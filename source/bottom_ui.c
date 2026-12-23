@@ -2137,16 +2137,15 @@ static void ResetModalTouch(int x, int y) {
 
 
 // ---- Controls window ------------------------------------------------------------
-// OPTIONS -> "?" beside CONTROLS: what each button does, a tab for each scheme (the one in use
-// first). The original's buttons are read from the game's own configuration (CONTROLLER SETTING
-// MODE can move them); the modern ones are fixed (modern_controls.c).
+// OPTIONS -> "?" beside CONTROLS: what each button does, a tab for each scheme. The tab shown is
+// the scheme in use: choosing the other one switches to it, as the CONTROLS cell does. The
+// original's buttons are read from the game's own configuration (CONTROLLER SETTING MODE can move
+// them); the modern ones are modern_controls.c's table.
 
-static bool g_controls_help_modern;   // the tab shown
 static Rect ControlsTabRect(int i) { return (Rect){ 150 + i * 80, 30, 76, 16 }; }
 static Rect ControlsCloseRect(void) { return (Rect){ 216, 214, 88, 18 }; }
 
 static void OpenControlsHelp(void) {
-  g_controls_help_modern = ModernControls_On();
   g_modal = MODAL_CONTROLS;
 }
 
@@ -2260,7 +2259,7 @@ enum { kControlsRows = 12, kControlsY0 = 54, kControlsPitch = 12 };
 
 static int ControlsRows(ControlsRow rows[kControlsRows]) {
   int n = 0;
-  if (!g_controls_help_modern) {
+  if (!ModernControls_On()) {
     const struct { int cfg; UiStr what; } kClassic[] = {
       { 0, kStrCtlJump }, { 1, kStrCtlRun }, { 2, kStrCtlFire }, { 3, kStrCtlChoose }, { 4, kStrCtlCancel },
       { 5, kStrCtlAimUp }, { 6, kStrCtlAimDown },
@@ -2308,7 +2307,7 @@ static void DrawControlsModal(Surface s) {
   UiDrawBoxLabel(s, ControlsResetRect(), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(ControlsResetRect()), Tr(kStrReset));
   for (int i = 0; i < 2; i++) {
     const Rect t = ControlsTabRect(i);
-    const bool on = (i == 1) == g_controls_help_modern;
+    const bool on = (i == 1) == ModernControls_On();
     UiDrawBoxLabel(s, t, on ? COL_SEL : COL_BOX, on ? COL_SEL_EDGE : COL_BOX_EDGE,
                    on ? COL_SEL_TEXT : COL_DIM, Pressed(t), Tr(i ? kStrModern : kStrClassic));
   }
@@ -2333,7 +2332,7 @@ static void ControlsModalTouch(int x, int y) {
     g_ctl_capture = kEditNone;
   } else if (UiIn(ControlsResetRect(), x, y)) {
     g_ctl_capture = kEditNone;
-    if (g_controls_help_modern) {
+    if (ModernControls_On()) {
       ModernControls_ResetMapping();
     } else {   // the game's own defaults (OptionsMenuControllerFunc_8), in the rows' order
       static const uint16_t kDefaults[kClassicButtons] = { 0x80, 0x8000, 0x40, 0x2000, 0x4000, 0x10, 0x20 };
@@ -2342,7 +2341,7 @@ static void ControlsModalTouch(int x, int y) {
   }
   for (int i = 0; i < 2; i++)
     if (UiIn(ControlsTabRect(i), x, y)) {
-      g_controls_help_modern = i == 1;
+      SetControls(i == 1);
       g_ctl_capture = kEditNone;
     }
   // A row: it waits for the new button (the same row again, or another, changes the wait).
