@@ -140,6 +140,8 @@ static const char *const kText[kStrCount] = {
   [kStrUpdFrom] = "%s > %s",
   // OPTIONS -> SPOILERS (ON / OFF): off hides the names of what Samus has not found and the item totals.
   [kStrSpoilers] = "SPOILERS",
+  // OPTIONS -> THEME: this screen's look, MODERN (the port's own) or CLASSIC (the game's pause screen).
+  [kStrTheme] = "THEME",
   // The items window (map tab): column heads of its table (energy and reserve tanks are "E" and "R"),
   // and the unique items of the area picked under it.
   [kStrArea] = "AREA",
@@ -184,6 +186,7 @@ static const char *const kText[kStrCount] = {
   [kStrStHelpBoth] = "BOTH CONTROL SCHEMES",
   [kStrStHelpReserve] = "AUTO / MANUAL: TAP IT TO SWITCH HOW THE RESERVE TANKS ARE USED.",
   [kStrStHelpEquip] = "ITEMS AND BEAMS: HOLD ONE DOWN TO SWITCH IT ON OR OFF, AS IN THE PAUSE MENU. GREEN IS ON, YELLOW IS OFF.",
+  [kStrStHelpEquipClassic] = "ITEMS AND BEAMS: HOLD ONE DOWN TO SWITCH IT ON OR OFF, AS IN THE PAUSE MENU. ORANGE IS ON, GREY IS OFF.",   // with THEME on CLASSIC
   [kStrStHelpClassic] = "CLASSIC CONTROLS",
   [kStrStHelpClassicTap] = "MISSILES, SUPER MISSILES, POWER BOMBS, GRAPPLING BEAM AND X-RAY SCOPE: TAP ONE TO SELECT IT, AS SELECT DOES, AND AGAIN TO PUT IT AWAY.",
   [kStrStHelpModern] = "MODERN CONTROLS",
@@ -222,6 +225,8 @@ static const char *const kText[kStrCount] = {
   [kStrVolume] = "VOLUME",
   [kStrMusic] = "MUSIC",
   [kStrSfx] = "EFFECTS",
+  [kStrMsu] = "MSU-1 MUSIC",
+  [kStrMsuNoFiles] = "NO FILES",
   [kStrOptSound] = "SOUND",
   [kStrHeavy] = "HEAVY PHYSICS",
   [kStrAirSpin] = "AIR SPIN",
@@ -235,6 +240,7 @@ static const char *const kText[kStrCount] = {
   [kStrOptInfoLanguage] = "THE LANGUAGE OF THIS SCREEN AND OF THE GAME'S TEXTS.",
   [kStrOptInfoAudio] = "THE GAME'S SOUND AND MUSIC, ON OR OFF.",
   [kStrOptInfoSpoilers] = "ON: THE MAP AND STATUS ALSO SHOW WHAT IS STILL TO BE FOUND (TOTALS, ITEMS NOT YET TAKEN).",
+  [kStrOptInfoTheme] = "THIS SCREEN'S LOOK. MODERN: THE PORT'S OWN. CLASSIC: LIKE THE GAME'S PAUSE SCREEN.",
   [kStrOptInfoDisplay] = "PIXEL PERFECT: THE GAME'S PIXELS AS THEY ARE, SHARP. SCALED: STRETCHED TO THE SCREEN'S HEIGHT.",
   [kStrOptInfoView] = "WIDE: MORE OF THE ROOM AT THE SIDES, FILLING THE TOP SCREEN'S WIDTH. ORIGINAL: THE SNES'S VIEW.",
   [kStrOptInfoHud] = "HIDDEN WITH ITS TAB: THE TOP SCREEN HIDES THE PART OF THE HUD THAT THE TAB OPEN DOWN HERE SHOWS.",
@@ -251,6 +257,7 @@ static const char *const kText[kStrCount] = {
   [kStrOptInfoVolume] = "HOW LOUD THE GAME IS, ON TOP OF THE CONSOLE'S SLIDER. THE MARK ON THE BAR IS THE ORIGINAL'S LEVEL. ABOVE IT, LOUD PEAKS ARE SOFTENED.",
   [kStrOptInfoMusic] = "THE MUSIC'S SHARE OF THE SOUND. THE MARK ON THE BAR IS THE ORIGINAL'S MIX.",
   [kStrOptInfoSfx] = "THE SOUND EFFECTS' SHARE OF THE SOUND. THE MARK ON THE BAR IS THE ORIGINAL'S MIX.",
+  [kStrOptInfoMsu] = "THE SONGS OF AN MSU-1 PACK INSTEAD OF THE ORIGINAL'S. PUT ITS .PCM FILES IN THE FOLDER 'MSU' INSIDE THE GAME'S OWN ON THE SD CARD.",
   [kStrOptInfoHudSpread] = "WIDE VIEW: HOW FAR THE HUD MOVES TOWARDS THE SCREEN'S CORNERS, THE ENERGY TO THE LEFT AND THE MAP TO THE RIGHT. DRAG THE BAR.",
   [kStrOptInfoAutoRun] = "SAMUS RUNS BY HERSELF AFTER A MOMENT OF WALKING IN ONE DIRECTION. HOLD THE RUN BUTTON TO WALK.",
   [kStrOptInfoAutoUpdate] = "AUTO: LOOKS FOR A NEW VERSION WHEN THE GAME STARTS. NO: ONLY WHEN UPDATES IS TAPPED.",

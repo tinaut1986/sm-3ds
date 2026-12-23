@@ -726,6 +726,7 @@ void RtlRestoreMusicAfterLoad_Locked(bool is_reset) {
   if (is_reset) {
     SpcPlayer_Initialize(g_spc_player);
   }
+  g_rtl_music_resync = true;   // 3DS port, sm_rtl.h
 
   RtlResetApuQueue();
 }

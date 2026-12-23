@@ -52,6 +52,7 @@
 #include "cia_install.h"
 #include "hb_install.h"
 #include "ftp_server.h"
+#include "msu_music.h"
 #include "scene_art.h"
 #if DEBUG_TOOLS
 #include "debug_link.h"
@@ -516,6 +517,7 @@ static bool AudioStart(bool core1_ok) {
 
 static void AudioStop(void) {
   if (!g_audio_ok) return;
+  MsuMusic_Exit();
   g_audio_quit = true;
   LightEvent_Signal(&g_wave_done);
   threadJoin(g_audio_thread, U64_MAX);
@@ -723,6 +725,9 @@ static void LogPeriodic(const UiPerf *p) {
             "their buffer %d, late starts %d, underruns %d",
             p->audio_ms, p->audio_part_ms[2], p->audio_part_ms[1], p->audio_part_ms[0], g_cb_count, g_cb_max_ms,
             g_cb_slow, g_cb_gaps, g_audio_underruns);
+  const MsuMusicStats msu = MsuMusic_TakeStats();
+  if (msu.song || msu.reads)
+    Debug_Log("msu: song %d, %d reads, slowest %.1f ms, ran dry %d", msu.song, msu.reads, msu.slowest_ms, msu.dry);
   g_audio_underruns = 0;
   g_cb_count = g_cb_slow = g_cb_gaps = 0;
   g_cb_max_ms = 0;
@@ -818,6 +823,8 @@ int main(int argc, char** argv) {
     Debug_Log("core 1 time limit: asked 30 -> %08lX; granted %lu %%", (unsigned long)core1_rc, (unsigned long)core1_limit);
     Debug_LogStorage();
   }
+
+  if (g_audio_ok) MsuMusic_Init(MsuMusic_On());   // after the debug log is up: it says how many songs there are
 
   PpuBeginDrawing(snes->snes_ppu, g_pixels, 256 * 4, 0);
   // PpuBeginDrawing(snes->my_ppu, g_my_pixels, 256 * 4, 0);
@@ -937,6 +944,7 @@ int main(int argc, char** argv) {
       audio_running = want_audio;
       g_audio_paused = !audio_running;
     }
+    MsuMusic_Frame(!want_audio, g_ui.volume, g_ui.music_volume);
 
     if (g_ui.req_reset) {
       RtlReset(1);
