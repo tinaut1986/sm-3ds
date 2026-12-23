@@ -107,7 +107,7 @@ Everything else the game writes lives in the same folder:
 
 ## Controls
 
-The port offers two control schemes selectable in **OPTIONS -> CONTROLS** (or by tapping the "?" button beside CONTROLS):
+The port offers two control schemes selectable in **OPTIONS -> CONTROLS** (or in the window of the "?" button beside CONTROLS, where choosing a tab switches to that scheme):
 
 - **CLASSIC:** Maps 3DS buttons directly to original SNES buttons (D-pad/Circle Pad moves, B runs, A jumps, X fires, Select switches weapon, Y cancels weapon, R/L aim diagonally).
 - **MODERN:** B runs (as in the original), L aims diagonally, R + X / Y / B fires missiles / super missiles / special weapons, Y rolls into morph ball. Every button can be remapped; on a New 3DS a weapon can go on ZL or ZR instead of R + a button.
