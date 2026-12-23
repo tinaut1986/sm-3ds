@@ -578,9 +578,13 @@ int main(int argc, char **argv) {
     Tap(kOptHelpX, kOptPlayY);      // "?" beside CONTROLS: the window, both tabs
     snprintf(what, sizeof(what), "controls window, scheme in use, %s", UiLang_Name(g_ui_lang));
     Shot(what);
-    Tap(ModernControls_On() ? 150 + 5 : 230 + 5, 30 + 5);
+    const bool modern = ModernControls_On();
+    Tap(modern ? 150 + 5 : 230 + 5, 30 + 5);   // the other tab: that scheme is now the one in use
+    if (ModernControls_On() == modern) { fprintf(stderr, "the CONTROLS window did not switch the scheme\n"); return 1; }
     snprintf(what, sizeof(what), "controls window, other tab, %s", UiLang_Name(g_ui_lang));
     Shot(what);
+    Tap(modern ? 230 + 5 : 150 + 5, 30 + 5);   // and back, for the shots that follow
+    g_rtl_hud_marked = modern ? 1 << kSmHudMissiles : 0;
     Tap(260, 220);                   // CLOSE
     TapTab(kStatus);
     snprintf(what, sizeof(what), "status, %s, %s controls", UiLang_Name(g_ui_lang), ModernControls_On() ? "modern" : "classic");
