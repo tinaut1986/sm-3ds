@@ -1642,7 +1642,7 @@ enum {
   kOptRowH = 30, kOptPitch = 34, kOptHeadH = 16,
   kOptSpeakerW = 34,
   kOptBarX = 310, kOptBarW = 4, kOptBarHitX = 306, kOptDragSlop = 6,
-  kOptInfoH = 26,                              // the version's two lines under RESET GAME
+  kOptInfoH = 48,                              // the credit's and the version's four lines under RESET GAME
 };
 
 // The list's rows of the screen, and the first of the setting's description under it. CLASSIC: inside its frame.
@@ -1937,15 +1937,17 @@ static void DrawOptions(Surface s) {
   const Rect rr = OptRect(OPT_RESET);
   UiDrawBoxLabel(s, rr, COL_DANGER, COL_DANGER_EDGE, COL_DANGER_TEXT, Pressed(rr), Tr(kStrResetGame));
 
-  // The version in two lines: the port's, then the ROM's (and the debug build's mark).
+  // Who makes the port and where it comes from (its installers get shared without the page), then the version in two
+  // lines: the port's and the ROM's (and the debug build's mark).
   const int iy = rr.y + kOptPitch + 2, cx = kOptX + kOptColW + kOptGap / 2;
   char buf[96];
-  snprintf(buf, sizeof(buf), "SUPER METROID 3DS %s", g_rom_info.version);
-  if (UiClassic()) UiFillRect(s, kOptX, iy - 2, 2 * kOptColW + kOptGap, 21, COL_BG);
-  UiDrawTextCentered(s, cx, iy, RGB(90, 115, 145), buf);
+  if (UiClassic()) UiFillRect(s, kOptX, iy - 2, 2 * kOptColW + kOptGap, 43, COL_BG);
+  UiDrawTextCentered(s, cx, iy, RGB(150, 175, 205), "SUPER METROID 3DS BY TINAUT1986");
+  UiDrawTextCentered(s, cx, iy + 11, RGB(90, 115, 145), "GITHUB.COM/TINAUT1986/SM-3DS");
+  UiDrawTextCentered(s, cx, iy + 22, RGB(90, 115, 145), g_rom_info.version);
   snprintf(buf, sizeof(buf), "ROM %.8s%s%s", g_rom_info.rom_sha1, g_rom_info.rom_had_header ? " (HEADER)" : "",
            DEBUG_TOOLS ? "   DEBUG TOOLS BUILD" : "");
-  UiDrawTextCentered(s, cx, iy + 10, DEBUG_TOOLS ? RGB(150, 110, 60) : RGB(70, 90, 115), buf);
+  UiDrawTextCentered(s, cx, iy + 32, DEBUG_TOOLS ? RGB(150, 110, 60) : RGB(70, 90, 115), buf);
   UiNoClip();
 
   // What the cell last tapped does (a hint until then), under a line.
