@@ -90,6 +90,7 @@ static bool g_tap_flash_pending;    // redraw once more when the flash ends
 static BatteryState g_battery;
 static bool g_battery_known;
 static int g_battery_step = -1;     // the charging battery's step on screen (UiBattery_Step)
+static bool g_status_stale;         // the clock, Wi-Fi bars or battery on screen are old (ChromeChanged)
 
 void BottomUi_Toast(const char *msg) {
   snprintf(g_toast, sizeof(g_toast), "%s", msg);
@@ -245,7 +246,11 @@ static void DrawTabIcon(Surface s, Tab tab, int x, int y, uint32_t c) {
 #undef R
 }
 
+// All that DrawSystemStatus draws on: the clock's five characters to the screen's edge. Nothing else is drawn there.
+static const Rect kStatusRect = { kBatteryX - 48, 3, 320 - (kBatteryX - 48), 20 };
+
 static void DrawSystemStatus(Surface s) {
+  g_status_stale = false;
   const uint32_t frame = RGB(120, 132, 158), dim = RGB(58, 66, 84);
   const int cy = 13, base = kBatteryY + kBatteryH - 1;
   // Battery, far right.
@@ -3826,8 +3831,6 @@ static bool ChromeChanged(void) {
   const long m = (long)(time(NULL) / 60);
   const int w = osGetWifiStrength();
   if (m == minute && w == wifi && charge == battery && plugged == charging) return false;
-  if (minute >= 0 && m == minute)   // not just the clock: say which, in the debug log (it showed every 2 s once)
-    Debug_Log("bottom UI: redraw, wifi %d -> %d, battery %d -> %d, charging %d -> %d", wifi, w, battery, charge, charging, plugged);
   minute = m, wifi = w, battery = charge, charging = plugged;
   return true;
 }
@@ -3882,6 +3885,15 @@ static void TabBlinkUpdate(void) {
   if (warn == g_tab_warn_drawn && (!warn || TabBright() == g_tab_bright_drawn)) return;
   if (RetroAch_Toast()) return;
   PartAdd(DrawTabButtons(UiDraw_Screen(GFX_BOTTOM), NULL));
+}
+
+// A new minute, percent or Wi-Fi strength: that corner alone, over the bar's colour. The unlock notice sits over it: it waits.
+static void StatusUpdate(void) {
+  if (!g_status_stale || g_dirty || g_part || RetroAch_Toast()) return;   // g_part: not joined to a clock across the screen
+  Surface s = UiDraw_Screen(GFX_BOTTOM);
+  UiFillRect(s, kStatusRect.x, kStatusRect.y, kStatusRect.w, kStatusRect.h, COL_BG);
+  DrawSystemStatus(s);
+  PartAdd(kStatusRect);
 }
 
 // The next step of a charging battery: it alone, over the bar's colour. The unlock notice sits over it: it waits.
@@ -3978,8 +3990,8 @@ bool BottomUi_Frame(const UiPerf *p) {
     why = "tap flash ended";
   }
   // The bottom screen costs ~15 ms to redraw and present on an Old 3DS, so it is redrawn only
-  // when something it shows has changed: on a tab or window whose content moves by itself every
-  // REFRESH_FRAMES, elsewhere when the clock, battery or Wi-Fi bars change.
+  // when something it shows has changed, and every REFRESH_FRAMES on a tab or window whose content
+  // moves by itself. The clock, battery and Wi-Fi bars repaint their own corner (StatusUpdate).
   if (UiIsLive()) {
     if (LiveOk()) {
       const uint32_t key = LiveKey();
@@ -3989,7 +4001,7 @@ bool BottomUi_Frame(const UiPerf *p) {
       g_dirty = 2;
     }
   }
-  if (ChromeChanged()) g_dirty = 2, why = "clock, wifi or battery changed";
+  if (ChromeChanged()) g_status_stale = true;
   const bool notice = RetroAch_Toast() != NULL;   // the unlock notice times out on its own
   static bool notice_seen;
 #if DEBUG_TOOLS
@@ -4011,6 +4023,7 @@ bool BottomUi_Frame(const UiPerf *p) {
   if (g_dirty == 2) DrawBottom(p), g_live_key = LiveOk() ? LiveKey() : 0;
   if (LiveOk()) LiveUpdate(p);
   TabBlinkUpdate();
+  StatusUpdate();
   BatteryUpdate();
   if (g_dirty > 0) {
     g_dirty--;
