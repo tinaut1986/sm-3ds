@@ -202,6 +202,12 @@ static int HttpOnce(const char *url, const char *post, const char *content_type,
   (*buf)[total] = 0;
   httpcCloseContext(&ctx);
   if (too_big) { snprintf(why, why_size, "response over %d KB", kResponseMax >> 10); return -6; }
+  // The connection dropped half way: a cut body is a failed transfer too, not an answer
+  // (rcheevos would call it "Invalid JSON", with no retry over HTTP).
+  if (R_FAILED(r)) {
+    snprintf(why, why_size, "cut at %lu bytes, 0x%08lX", (unsigned long)total, (unsigned long)r);
+    return -7;
+  }
   // RA always answers with a body: an empty one is a failed transfer (mzm saw HTTPS
   // answer 200 with nothing behind it).
   if (!total) { snprintf(why, why_size, "empty (http %lu)", (unsigned long)status); return -5; }
