@@ -7,6 +7,7 @@
 #include "src/sm_rtl.h"
 #include "src/variables.h"
 #include "bottom_ui.h"
+#include "battery.h"
 #include "ui_draw.h"
 #include "updater.h"
 #include "states_store.h"
@@ -29,10 +30,10 @@ void gspWaitForVBlank(void) {}
 size_t linearSpaceFree(void) { return 20 * 1024 * 1024; }
 int APT_CheckNew3DS(bool *o) { *o = true; return 0; }
 void osSetSpeedupEnable(bool e) {}
-Result ptmuInit(void) { return 0; }
-void ptmuExit(void) {}
-Result PTMU_GetBatteryLevel(u8 *out) { *out = 3; return 0; }
-Result PTMU_GetBatteryChargeState(u8 *out) { *out = 1; return 0; }
+static BatteryState g_battery_shown = { .level = 3, .percent = 62, .charging = true };
+void Battery_Init(void) {}
+void Battery_Exit(void) {}
+bool Battery_Get(BatteryState *out) { *out = g_battery_shown; return true; }
 u8 osGetWifiStrength(void) { return 2; }
 void NORETURN Die(const char *e) { exit(1); }
 void Warning(const char *e) {}
@@ -98,8 +99,8 @@ enum { kOptVolumeBarX = 166, kOptMusicBarX = 14, kOptSfxBarX = 166, kOptSliderW 
 enum { kOptDisplayX = 20, kOptViewX = 95, kOptHudX = 200, kOptScreenY = 105 };
 enum { kOptFpsX = 20, kOptFramesX = 95, kOptScreen2Y = 140 };
 enum { kOptControlsX = 40, kOptHelpX = 140, kOptAutoBombX = 200, kOptPlayY = 192 };
-enum { kOptChargeX = 200, kOptReduxHelpX = 290, kOptChargeEndY = 50 };   // at the end: REDUX (beside AUTO SPACE JUMP) and its "?"
-enum { kOptUpdateX = 20, kOptChannelX = 95, kOptUpdatesX = 170, kOptNotesX = 245, kOptUpdatesY = 100, kOptResetY = 152 };
+enum { kOptChargeX = 200, kOptReduxHelpX = 290, kOptChargeEndY = 34 };   // at the end: REDUX (beside AUTO SPACE JUMP) and its "?"
+enum { kOptUpdateX = 20, kOptChannelX = 95, kOptUpdatesX = 170, kOptNotesX = 245, kOptUpdatesY = 78, kOptResetY = 130 };
 
 enum { kOptThemeX = 180 };                                              // at the top, in GENERAL
 

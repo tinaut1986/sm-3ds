@@ -25,6 +25,7 @@
 #include "sm_map.h"
 #include "sm_warp.h"
 #include "stereo_depth.h"
+#include "ui_battery.h"
 #include "ui_classic.h"
 #include "ui_draw.h"
 #include "updater.h"
@@ -86,8 +87,10 @@ static u64 g_toast_until;
 static int g_tap_x = -1000, g_tap_y;
 static u64 g_tap_ms;
 static bool g_tap_flash_pending;    // redraw once more when the flash ends
-static bool g_ptmu;
-static u8 g_battery = 5, g_charging;
+static BatteryState g_battery;
+static bool g_battery_known;
+static int g_battery_step = -1;     // the charging battery's step on screen (UiBattery_Step)
+static bool g_status_stale;         // the clock, Wi-Fi bars or battery on screen are old (ChromeChanged)
 
 void BottomUi_Toast(const char *msg) {
   snprintf(g_toast, sizeof(g_toast), "%s", msg);
@@ -243,44 +246,21 @@ static void DrawTabIcon(Surface s, Tab tab, int x, int y, uint32_t c) {
 #undef R
 }
 
+// All that DrawSystemStatus draws on: the clock's five characters to the screen's edge. Nothing else is drawn there.
+static const Rect kStatusRect = { kBatteryX - 48, 3, 320 - (kBatteryX - 48), 20 };
+
 static void DrawSystemStatus(Surface s) {
+  g_status_stale = false;
   const uint32_t frame = RGB(120, 132, 158), dim = RGB(58, 66, 84);
-  const int cy = 13;
-  // Battery: 15x8 shell and a 2x4 nub, far right.
-  const int bx = 299, by = cy - 4;
-  UiFrameRect(s, bx, by, 15, 8, frame);
-  UiFillRect(s, bx + 15, by + 2, 2, 4, frame);
-  if (g_ptmu) {
-    const int w = g_battery * 11 / 5;
-    const uint32_t fill = g_charging ? RGB(90, 210, 120) : g_battery <= 1 ? RGB(230, 80, 60)
-                        : g_battery == 2 ? RGB(235, 190, 70) : RGB(110, 205, 130);
-    if (w > 0) UiFillRect(s, bx + 2, by + 2, w, 4, fill);
-    if (g_charging) {
-      // Plugged in and charging: a lightning bolt over the battery, 5x8, dark edge so it
-      // reads on the fill, on the shell and on the empty part alike.
-      static const uint8_t kBolt[8] = { 0x03, 0x06, 0x0C, 0x1E, 0x07, 0x06, 0x0C, 0x18 };   // bit 4 = left
-      for (int pass = 0; pass < 2; pass++) {
-        for (int y = 0; y < 8; y++) {
-          for (int x = 0; x < 5; x++) {
-            if (!(kBolt[y] >> (4 - x) & 1)) continue;
-            if (pass == 0) {
-              UiFillRect(s, bx + 5 + x - 1, by + y, 3, 1, COL_BG);
-              UiFillRect(s, bx + 5 + x, by + y - 1, 1, 3, COL_BG);
-            } else {
-              UiFillRect(s, bx + 5 + x, by + y, 1, 1, RGB(255, 245, 160));
-            }
-          }
-        }
-      }
-    }
-  } else {
-    UiFillRect(s, bx + 5, by + 3, 4, 2, dim);
-  }
+  const int cy = 13, base = kBatteryY + kBatteryH - 1;
+  // Battery, far right.
+  g_battery_step = UiBattery_Step(&g_battery, g_battery_known, osGetTime());
+  UiBattery_Draw(s, &g_battery, g_battery_known, g_battery_step);
   // Wifi: three rising bars on the battery's baseline.
-  const int wifi = osGetWifiStrength(), wx = bx - 16;
+  const int wifi = osGetWifiStrength(), wx = kBatteryX - 14;
   for (int i = 0; i < 3; i++) {
     const int h = 3 + i * 2;
-    UiFillRect(s, wx + i * 4, cy + 4 - h, 2, h, i < wifi ? frame : dim);
+    UiFillRect(s, wx + i * 4, base - h, 2, h, i < wifi ? frame : dim);
   }
   // Clock, left of the wifi bars. The console clock is local time.
   char buf[8] = "--:--";
@@ -351,8 +331,8 @@ static void DrawTabBar(Surface s) {
   DrawTabButtons(s, &n);
   // Things that are on whatever tab is shown.
   int x = TabRect(n).x;
-  if (SceneRec_Active()) { UiDrawText(s, x, 9, 1, COL_BAD, "REC"); x += 24; }
-  if (Debug_PerfRecording()) { UiDrawText(s, x, 9, 1, COL_BAD, "PRF"); x += 24; }
+  if (SceneRec_Active()) { UiDrawText(s, x, 9, 1, COL_BAD, "REC"); x += 20; }
+  if (Debug_PerfRecording()) { UiDrawText(s, x, 9, 1, COL_BAD, "PRF"); x += 20; }
   if (g_cheats.invincible || g_cheats.max_mode) UiDrawText(s, x, 9, 1, COL_WARN, "CHT");
   DrawSystemStatus(s);
 }
@@ -1667,7 +1647,7 @@ enum {
   kOptRowH = 30, kOptPitch = 34, kOptHeadH = 16,
   kOptSpeakerW = 34,
   kOptBarX = 310, kOptBarW = 4, kOptBarHitX = 306, kOptDragSlop = 6,
-  kOptInfoH = 26,                              // the version's two lines under RESET GAME
+  kOptInfoH = 48,                              // the credit's and the version's four lines under RESET GAME
 };
 
 // The list's rows of the screen, and the first of the setting's description under it. CLASSIC: inside its frame.
@@ -1962,15 +1942,17 @@ static void DrawOptions(Surface s) {
   const Rect rr = OptRect(OPT_RESET);
   UiDrawBoxLabel(s, rr, COL_DANGER, COL_DANGER_EDGE, COL_DANGER_TEXT, Pressed(rr), Tr(kStrResetGame));
 
-  // The version in two lines: the port's, then the ROM's (and the debug build's mark).
+  // Who makes the port and where it comes from (its installers get shared without the page), then the version in two
+  // lines: the port's and the ROM's (and the debug build's mark).
   const int iy = rr.y + kOptPitch + 2, cx = kOptX + kOptColW + kOptGap / 2;
   char buf[96];
-  snprintf(buf, sizeof(buf), "SUPER METROID 3DS %s", g_rom_info.version);
-  if (UiClassic()) UiFillRect(s, kOptX, iy - 2, 2 * kOptColW + kOptGap, 21, COL_BG);
-  UiDrawTextCentered(s, cx, iy, RGB(90, 115, 145), buf);
+  if (UiClassic()) UiFillRect(s, kOptX, iy - 2, 2 * kOptColW + kOptGap, 43, COL_BG);
+  UiDrawTextCentered(s, cx, iy, RGB(150, 175, 205), "SUPER METROID 3DS BY TINAUT1986");
+  UiDrawTextCentered(s, cx, iy + 11, RGB(90, 115, 145), "GITHUB.COM/TINAUT1986/SM-3DS");
+  UiDrawTextCentered(s, cx, iy + 22, RGB(90, 115, 145), g_rom_info.version);
   snprintf(buf, sizeof(buf), "ROM %.8s%s%s", g_rom_info.rom_sha1, g_rom_info.rom_had_header ? " (HEADER)" : "",
            DEBUG_TOOLS ? "   DEBUG TOOLS BUILD" : "");
-  UiDrawTextCentered(s, cx, iy + 10, DEBUG_TOOLS ? RGB(150, 110, 60) : RGB(70, 90, 115), buf);
+  UiDrawTextCentered(s, cx, iy + 32, DEBUG_TOOLS ? RGB(150, 110, 60) : RGB(70, 90, 115), buf);
   UiNoClip();
 
   // What the cell last tapped does (a hint until then), under a line.
@@ -3844,12 +3826,14 @@ static bool UiIsLive(void) {
 static bool ChromeChanged(void) {
   static long minute = -1;
   static int wifi = -1, battery = -1, charging = -1;
+  BatteryState b;
+  if (Battery_Get(&b)) g_battery = b, g_battery_known = true;
+  const int charge = !g_battery_known ? -1 : g_battery.percent >= 0 ? g_battery.percent : g_battery.level * 20;
+  const int plugged = g_battery_known && g_battery.charging;
   const long m = (long)(time(NULL) / 60);
   const int w = osGetWifiStrength();
-  if (m == minute && w == wifi && g_battery == battery && g_charging == charging) return false;
-  if (minute >= 0 && m == minute)   // not just the clock: say which, in the debug log (it showed every 2 s once)
-    Debug_Log("bottom UI: redraw, wifi %d -> %d, battery %d -> %d, charging %d -> %d", wifi, w, battery, g_battery, charging, g_charging);
-  minute = m, wifi = w, battery = g_battery, charging = g_charging;
+  if (m == minute && w == wifi && charge == battery && plugged == charging) return false;
+  minute = m, wifi = w, battery = charge, charging = plugged;
   return true;
 }
 
@@ -3903,6 +3887,28 @@ static void TabBlinkUpdate(void) {
   if (warn == g_tab_warn_drawn && (!warn || TabBright() == g_tab_bright_drawn)) return;
   if (RetroAch_Toast()) return;
   PartAdd(DrawTabButtons(UiDraw_Screen(GFX_BOTTOM), NULL));
+}
+
+// A new minute, percent or Wi-Fi strength: that corner alone, over the bar's colour. The unlock notice sits over it: it waits.
+static void StatusUpdate(void) {
+  if (!g_status_stale || g_dirty || g_part || RetroAch_Toast()) return;   // g_part: not joined to a clock across the screen
+  Surface s = UiDraw_Screen(GFX_BOTTOM);
+  UiFillRect(s, kStatusRect.x, kStatusRect.y, kStatusRect.w, kStatusRect.h, COL_BG);
+  DrawSystemStatus(s);
+  PartAdd(kStatusRect);
+}
+
+// The next step of a charging battery: it alone, over the bar's colour. The unlock notice sits over it: it waits.
+static void BatteryUpdate(void) {
+  if (g_battery_step < 0 || g_dirty || g_part || RetroAch_Toast()) return;   // g_part: not joined to a clock across the screen
+  const int step = UiBattery_Step(&g_battery, g_battery_known, osGetTime());
+  if (step == g_battery_step) return;
+  Surface s = UiDraw_Screen(GFX_BOTTOM);
+  const Rect r = kBatteryRect;
+  UiFillRect(s, r.x, r.y, r.w, r.h, COL_BG);
+  UiBattery_Draw(s, &g_battery, g_battery_known, step);
+  g_battery_step = step;
+  PartAdd(r);
 }
 
 static void LiveUpdate(const UiPerf *p) {
@@ -3986,8 +3992,8 @@ bool BottomUi_Frame(const UiPerf *p) {
     why = "tap flash ended";
   }
   // The bottom screen costs ~15 ms to redraw and present on an Old 3DS, so it is redrawn only
-  // when something it shows has changed: on a tab or window whose content moves by itself every
-  // REFRESH_FRAMES, elsewhere when the clock, battery or Wi-Fi bars change.
+  // when something it shows has changed, and every REFRESH_FRAMES on a tab or window whose content
+  // moves by itself. The clock, battery and Wi-Fi bars repaint their own corner (StatusUpdate).
   if (UiIsLive()) {
     if (LiveOk()) {
       const uint32_t key = LiveKey();
@@ -3997,7 +4003,7 @@ bool BottomUi_Frame(const UiPerf *p) {
       g_dirty = 2;
     }
   }
-  if (ChromeChanged()) g_dirty = 2, why = "clock, wifi or battery changed";
+  if (ChromeChanged()) g_status_stale = true;
   const bool notice = RetroAch_Toast() != NULL;   // the unlock notice times out on its own
   static bool notice_seen;
 #if DEBUG_TOOLS
@@ -4012,14 +4018,6 @@ bool BottomUi_Frame(const UiPerf *p) {
     g_dirty = 2;
     why = "unlock notice";
   }
-  // The battery moves far slower than anything else here, and the two PTM calls cost 2-3 ms on an
-  // Old 3DS (the perf CSV: ui_ms 2-3 with no present, every 120 frames, enough to overrun the frame):
-  // every 20 s.
-  if (g_ptmu && p->frames % 1200 == 0) {
-    PTMU_GetBatteryLevel(&g_battery);
-    PTMU_GetBatteryChargeState(&g_charging);
-    if (g_battery > 5) g_battery = 5;
-  }
   if (why && !UiIsLive() && g_dirty == 2) Debug_Log("bottom UI: redraw, %s", why);   // not the live tabs: they redraw every 15 frames
   g_present_part = false;
   // A change needs two frames (the screen is double buffered): the first draws it, the second
@@ -4027,6 +4025,8 @@ bool BottomUi_Frame(const UiPerf *p) {
   if (g_dirty == 2) DrawBottom(p), g_live_key = LiveOk() ? LiveKey() : 0;
   if (LiveOk()) LiveUpdate(p);
   TabBlinkUpdate();
+  StatusUpdate();
+  BatteryUpdate();
   if (g_dirty > 0) {
     g_dirty--;
     if (g_part) g_part--;   // a full present carries the part too
@@ -4213,11 +4213,7 @@ bool BottomUi_Init(const UiRomInfo *rom) {
   g_rtl_controls_menu = &kControlsMenu;
   GameSettings_Init();   // the game's own settings are the player's (#70)
   if (g_is_new3ds) osSetSpeedupEnable(true);
-  g_ptmu = R_SUCCEEDED(ptmuInit());
-  if (g_ptmu) {
-    PTMU_GetBatteryLevel(&g_battery);
-    PTMU_GetBatteryChargeState(&g_charging);
-  }
+  Battery_Init();
   if (g_tab == TAB_STATES) RefreshSlots();
   g_dirty = 2;
   return UiDraw_Init();
@@ -4237,6 +4233,6 @@ bool BottomUi_DebugFtpWanted(void) { return g_debug_ftp != 0; }
 void BottomUi_Exit(void) {
   const SavedOptions o = CurrentOptions();
   if (memcmp(&o, &g_saved_options, sizeof(o)) != 0) SaveConfig();
-  if (g_ptmu) ptmuExit();
+  Battery_Exit();
   osSetSpeedupEnable(false);
 }
