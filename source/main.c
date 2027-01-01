@@ -56,6 +56,7 @@
 #include "scene_art.h"
 #if DEBUG_TOOLS
 #include "debug_link.h"
+#include "door_test.h"
 #endif
 
 enum Button {
@@ -1048,8 +1049,12 @@ int main(int argc, char** argv) {
         const int hidden = BottomUi_HudHidden();
         SmWide_HideHud(hidden & 1, hidden & 2);
       }
+#if DEBUG_TOOLS
+      DoorTest_BeforeFrame();
+#endif
       is_replay = RtlRunFrame(inputs);
 #if DEBUG_TOOLS
+      DoorTest_AfterFrame();
       g_logic_frames++;
 #endif
       RetroAch_DoFrame();
