@@ -291,7 +291,8 @@ bool DebugLink_Command(const char *verb, const char *args, char *reply, unsigned
   }
   if (!strcmp(verb, "DOORTOUR")) {
     const int n = atoi(args);
-    DoorTest_Tour(n > 0 ? n : 0);
+    const char *room = strchr(args, ' ');
+    DoorTest_Tour(n > 0 ? n : 0, room ? (unsigned)strtoul(room, NULL, 16) : 0);
     snprintf(reply, cap, "200 %d rooms.", n);
     return true;
   }

@@ -12,7 +12,7 @@ void DoorTest_AfterFrame(void);
 void DoorTest_Loop(int n, bool right);
 // FTP thread: n rooms of areas 0-4 one after another: warp to one of their side doors, cross it and come back (0 stops).
 // Her energy is kept full. Never with RetroAchievements logged in: it goes through the whole game.
-void DoorTest_Tour(int n);
+void DoorTest_Tour(int n, unsigned first_room);   // first_room: its address ($8F:xxxx), 0 = carry on
 // Any thread: one line with the count and the last door.
 void DoorTest_Status(char *out, unsigned cap);
 // Main thread: the 3DS buttons (KEY_*) the loop holds this frame, 0 when it is off.

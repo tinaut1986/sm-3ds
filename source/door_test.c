@@ -129,7 +129,11 @@ void DoorTest_Loop(int n, bool right) {
   g_left = n;
 }
 
-void DoorTest_Tour(int n) {
+void DoorTest_Tour(int n, unsigned first_room) {
+  int rooms;
+  const SmRoom *r = SmMap_Rooms(&rooms);
+  for (int i = 0; first_room && i < rooms; i++)   // the tour starts at this room
+    if (r[(unsigned)i * 101 % (unsigned)rooms].header == first_room) g_stop = i - 1;
   g_left = 0;
   g_settle = -1;
   g_tour = n;

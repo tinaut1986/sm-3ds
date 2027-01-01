@@ -140,7 +140,7 @@ frames in more time means the console ran slower.
 jumps when a step stops her (the MODERN controls' default buttons). Start it in a quiet room (a save room) next to the door; it gives up after 15 s without
 a door. `SITE DOORTOUR <n>` does it in `n` rooms of the whole game (not Tourian or Ceres), warping to one of their side doors and
 crossing it there and back, with the energy kept full: rooms, areas and music change all the time. Turn
-RetroAchievements off first, or it may unlock things. `SITE DOORLOOP 0` stops it and `SITE DOORS` answers the crossings left and the last door timed.
+RetroAchievements off first, or it may unlock things. A room address after the number (`SITE DOORTOUR 3 D8C5`) starts the tour there. `SITE DOORLOOP 0` stops it and `SITE DOORS` answers the crossings left and the last door timed.
 
 ### Remote control
 
