@@ -1,0 +1,101 @@
+#include "door_test.h"
+#include "build_config.h"
+
+#if DEBUG_TOOLS
+#include <3ds.h>
+#include <malloc.h>
+#include <stdio.h>
+
+#include "src/types.h"
+#include "src/funcs.h"
+#include "src/variables.h"
+#include "src/ida_types.h"
+
+#include "debug_tools.h"
+
+enum { kSounds, kFadeOut, kAlign, kLoad, kMusic, kFadeIn, kOther, kPhases };
+enum { kStuckFrames = 900 };   // the loop gives up when no door opens in 15 s
+
+static bool g_in_door;
+static unsigned g_frames[kPhases], g_total, g_count;
+static uint16_t g_from;
+static u64 g_start, g_last, g_longest;
+static char g_line[240] = "no door yet";
+
+static volatile int g_left;
+static volatile bool g_right;
+static int g_since, g_still, g_jump;   // frames since the last door, without moving, and left of the jump over a step
+
+static int Phase(void) {
+  switch (door_transition_function | 0x820000) {
+  case fnDoorTransitionFunction_WaitForSoundsToFinish: return kSounds;
+  case fnDoorTransitionFunction_FadeOutScreen: return kFadeOut;
+  case fnDoorTransitionFunction_ScrollScreenToAlignment: return kAlign;
+  case fnDoorTransitionFunction_LoadMoreThings_Async: return kLoad;
+  case fnDoorTransition_WaitForMusicToClear: return kMusic;
+  case fnDoorTransition_FadeInScreenAndFinish: return kFadeIn;
+  default: return kOther;
+  }
+}
+
+static bool InDoor(void) { return game_state >= kGameState_9_HitDoorBlock && game_state <= kGameState_11_LoadingNextRoom; }
+
+void DoorTest_BeforeFrame(void) {
+  if (!InDoor()) return;
+  const u64 now = svcGetSystemTick();
+  if (!g_in_door) {
+    g_in_door = true;
+    g_total = 0;
+    for (int i = 0; i < kPhases; i++) g_frames[i] = 0;
+    g_from = room_ptr;
+    g_start = g_last = now;
+    g_longest = 0;
+  }
+  if (now - g_last > g_longest) g_longest = now - g_last;
+  g_last = now;
+  g_total++;
+  g_frames[game_state == kGameState_11_LoadingNextRoom ? Phase() : kOther]++;
+}
+
+void DoorTest_AfterFrame(void) {
+  if (g_left > 0 && ++g_since > kStuckFrames) {
+    Debug_Log("door loop: stuck in room %04X at %u,%u with %d left", (unsigned)room_ptr, (unsigned)samus_x_pos, (unsigned)samus_y_pos, g_left);
+    g_left = 0;
+  }
+  static uint16_t last_x;
+  g_still = samus_x_pos == last_x ? g_still + 1 : 0;
+  last_x = samus_x_pos;
+  if (g_jump > 0) g_jump--;
+  else if (g_still >= 30) g_jump = 24, g_still = 0;
+  if (!g_in_door || InDoor()) return;
+  g_in_door = false;
+  if (game_state != kGameState_8_MainGameplay) return;   // a reset or a loaded state
+  const double ms = 1000.0 / SYSCLOCK_ARM11;
+  g_count++;
+  snprintf(g_line, sizeof(g_line), "door %u: %04X -> %04X | %u frames, %.0f ms, longest %.1f ms | sounds %u, fade out %u, align %u, "
+           "load+scroll %u, music %u, fade in %u, other %u | heap free %lu KB, linear free %lu KB",
+           g_count, (unsigned)g_from, (unsigned)room_ptr, g_total, (double)(svcGetSystemTick() - g_start) * ms, (double)g_longest * ms,
+           g_frames[kSounds], g_frames[kFadeOut], g_frames[kAlign], g_frames[kLoad], g_frames[kMusic], g_frames[kFadeIn], g_frames[kOther],
+           (unsigned long)(mallinfo().fordblks >> 10), (unsigned long)(linearSpaceFree() >> 10));
+  Debug_Log("%s", g_line);
+  if (g_left > 0) {
+    g_left--;
+    g_right = !g_right;
+    g_since = g_still = g_jump = 0;
+  }
+}
+
+void DoorTest_Loop(int n, bool right) {
+  g_right = right;
+  g_since = 0;
+  g_left = n;
+}
+
+uint32_t DoorTest_Keys(void) {
+  if (g_left <= 0) return 0;
+  // Towards the door, with a shot every 16 frames to open it and a jump when a step stops her (MODERN controls' buttons).
+  return (g_right ? KEY_DRIGHT : KEY_DLEFT) | (g_since % 16 < 3 ? KEY_X : 0) | (g_jump > 0 ? KEY_A : 0);
+}
+
+void DoorTest_Status(char *out, unsigned cap) { snprintf(out, cap, "left=%d %s", g_left, g_line); }
+#endif

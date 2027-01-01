@@ -12,6 +12,7 @@
 
 #include "bottom_ui.h"
 #include "debug_tools.h"
+#include "door_test.h"
 #include "ftp_server.h"
 #include "states_store.h"
 
@@ -271,6 +272,23 @@ bool DebugLink_Command(const char *verb, const char *args, char *reply, unsigned
     RunOnMainThread(OP_DUMP, reply, cap);
     return true;
   }
+  if (!strcmp(verb, "DOORS")) {
+    char line[260];
+    DoorTest_Status(line, sizeof(line));
+    snprintf(reply, cap, "200 %s", line);
+    return true;
+  }
+  if (!strcmp(verb, "DOORLOOP")) {
+    int n = 0;
+    char side = 'R';
+    if (sscanf(args, "%d %c", &n, &side) < 1 || n < 0) {
+      snprintf(reply, cap, "501 DOORLOOP <crossings, 0 stops> [L|R]");
+      return true;
+    }
+    DoorTest_Loop(n, toupper((unsigned char)side) != 'L');
+    snprintf(reply, cap, "200 %d crossings.", n);
+    return true;
+  }
   if (!strcmp(verb, "STATE")) {
     RunOnMainThread(OP_STATE_LINE, reply, cap);
     return true;
@@ -469,7 +487,7 @@ void DebugLink_Poll(uint32_t *down, uint32_t *up, uint64_t frame) {
     g_keys_now = 0;
   } else {
     if (__atomic_exchange_n(&g_keys_new, false, __ATOMIC_ACQ_REL)) g_keys_until = frame + g_keys_frames;
-    const uint32_t want = frame < g_keys_until ? g_keys_mask : 0;
+    const uint32_t want = (frame < g_keys_until ? g_keys_mask : 0) | DoorTest_Keys();
     *down |= want & ~g_keys_now;
     *up |= g_keys_now & ~want;
     g_keys_now = want;

@@ -13,6 +13,8 @@
 //   SITE DUMP                             take a screen dump set (the DEBUG TOOLS SCREEN DUMP)
 //   SITE SWITCH <name>                    cycle a DEBUG TOOLS / OPTIONS value (RENDERER, WIDE...)
 //   SITE STATE                            one line: frame, in game, area, room, Samus, energy
+//   SITE DOORLOOP <n> [L|R]              cross the door on that side n times, back and forth (door_test.h; 0 stops)
+//   SITE DOORS                            crossings left and the last door timed
 //   SITE PEEK <address> <length>          hex of up to 256 bytes of this process's memory
 //   SITE POKE <address> <hex bytes>       write them (main thread, between frames)
 //

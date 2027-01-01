@@ -129,6 +129,17 @@ to the launcher instead (`CLOSING IN 7 S`). `./build_3ds.sh --3dsx --install IP`
 uploads it to `/3ds/Super Metroid 3DS/update/dev.3dsx` and installs it. A file that does not start
 with the 3dsx magic is refused.
 
+### Door timing
+
+Debug builds write one SD log line per door transition (`source/door_test.c`, issue #79): the rooms, its length in
+frames and in milliseconds, the longest frame, the frames spent in each step (waiting for the sounds to end, fade out, lining the
+screen up, loading and scrolling, waiting for the music, fade in) and the free memory. More frames means the game waited for something; the same
+frames in more time means the console ran slower.
+
+`SITE DOORLOOP <n> [L|R]` crosses the door on that side `n` times, back and forth, on its own: it walks to it, shoots and
+jumps when a step stops her (the MODERN controls' default buttons). Start it in a quiet room (a save room) next to the door; it gives up after 15 s without
+a door. `SITE DOORLOOP 0` stops it and `SITE DOORS` answers the crossings left and the last door timed.
+
 ### Remote control
 
 While the server runs, the PC can drive the game through SITE commands
