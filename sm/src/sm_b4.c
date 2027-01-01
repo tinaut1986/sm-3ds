@@ -114,9 +114,8 @@ void DrawSpriteObjects(void) {  // 0xB4BD32
 }
 
 void ClearSpriteObjects(void) {  // 0xB4BD97
-  int v0 = 1022;
-  do {
+  // 3DS port: the original loop stops before index 0, so an object in that slot (only used when the other 31 are)
+  // kept its list with its timer cleared, and the next room ran the list's end as an instruction: a crash.
+  for (int v0 = 1022; v0 >= 0; v0 -= 2)
     sprite_instr_list_ptrs[v0 >> 1] = 0;
-    v0 -= 2;
-  } while (v0);
 }
