@@ -3,9 +3,8 @@
 // Buttons: by position, as on the 3DS (Circle = A, Cross = B, Triangle = X, Square = Y); the left stick is
 // the circle pad. The 3DS's bottom screen (source/bottom_ui.c, 320x240) is a menu over the game at twice
 // its size: a tap in the bottom-right corner of the screen opens it and the game waits meanwhile. It works
-// by touch, or by buttons: the d-pad moves the focus from box to box, the accept button (the system's
-// choice) taps it, the left stick drags (the map, a list), L and R change tab, the other button goes back
-// or closes it, START closes it. A tap outside it closes it too.
+// by touch, or by buttons: the d-pad moves the focus from box to box, Circle taps it, the left stick drags (the map, a list), L and R change tab, Cross goes back or
+// closes it, START closes it. A tap outside it closes it too.
 #include "vita_frontend.h"
 
 #include <math.h>
@@ -33,7 +32,7 @@ enum {
 };
 
 static SceCtrlData g_pad;
-static unsigned g_accept = SCE_CTRL_CIRCLE, g_back = SCE_CTRL_CROSS;
+static const unsigned g_accept = SCE_CTRL_CIRCLE, g_back = SCE_CTRL_CROSS;   // as A and B in the game's menus
 static bool g_menu;
 static u32 g_held, g_down, g_up;      // for the game, in the 3DS's bits
 static unsigned g_menu_prev;          // the pad's buttons of the last poll
@@ -272,10 +271,10 @@ static void DrawMenu(void) {
   }
 }
 
-static void DrawPanels(void) {
+static void DrawPanels(bool prompt) {
   enum { kSW = VITA_GXM_DISPLAY_W, kSH = VITA_GXM_DISPLAY_H };
   for (int i = 0; i < kPanelCount; i++) {
-    if (!g_panel[i].px) continue;
+    if (!g_panel[i].px || (i == kPanelPrompt) != prompt) continue;
     const int w = g_panel[i].w * 2, h = g_panel[i].h * 2, corner = g_panel[i].corner;
     int x = (kSW - w) / 2, y = 8;
     if (i == kPanelFps) x = corner == 2 || corner == 4 ? kSW - w : 0, y = corner >= 3 ? kSH - h : 0;
@@ -293,8 +292,9 @@ void VitaFront_Present(void) {
   VitaGxm_BeginDisplayScene();
   VitaGxm_ClipNone();
   VitaGpu_DrawPicture();
+  DrawPanels(true);   // the intro's choice, under the menu
   if (g_menu) DrawMenu();
-  DrawPanels();
+  DrawPanels(false);
   VitaGxm_EndDisplay();
 }
 
@@ -310,9 +310,6 @@ bool VitaFront_Init(void) {
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   u8 language;
   CFGU_GetSystemLanguage(&language);   // starts sceAppUtil
-  int button = SCE_SYSTEM_PARAM_ENTER_BUTTON_CIRCLE;
-  sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_ENTER_BUTTON, &button);
-  if (button == SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS) g_accept = SCE_CTRL_CROSS, g_back = SCE_CTRL_CIRCLE;
   return GpuPpu3ds_Init();
 }
 

@@ -10,4 +10,10 @@ const uint8_t *UiFont_Glyph(unsigned char c);
 // kUiMarkRise - 1 above the glyph's top (a free row between). NULL = none.
 const uint8_t *UiFont_Mark(unsigned char c);
 
+// The PS Vita's buttons, in codes Latin-1 leaves free (UTF-8: "\xC2\x80"...).
+#define kUiCircle "\xC2\x80"
+#define kUiCross "\xC2\x81"
+#define kUiTriangle "\xC2\x82"
+#define kUiSquare "\xC2\x83"
+
 enum { kUiGlyphW = 5, kUiGlyphH = 7, kUiAdvance = 6, kUiMarkRise = 3 };

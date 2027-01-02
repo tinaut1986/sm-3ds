@@ -28,6 +28,7 @@
 #include "ui_battery.h"
 #include "ui_classic.h"
 #include "ui_draw.h"
+#include "ui_font.h"
 #include "updater.h"
 #ifdef __vita__
 #include "vita_frontend.h"
@@ -1685,9 +1686,14 @@ static int g_opt_scroll;
 // The cell last tapped, whose description the bottom of the tab shows (kOptHelpInfo: the "?"; -1 none yet).
 enum { kOptHelpInfo = OPT_COUNT };
 static int g_opt_info = -1;
+#ifdef __vita__
+#define ONE_SCREEN(str) str##One
+#else
+#define ONE_SCREEN(str) str
+#endif
 static const UiStr kOptInfo[OPT_COUNT + 1] = {
-  [OPT_PACING] = kStrOptInfoPacing, [OPT_AUDIO] = kStrOptInfoAudio, [OPT_FPS] = kStrOptInfoFps,
-  [OPT_LANGUAGE] = kStrOptInfoLanguage, [OPT_DISPLAY] = kStrOptInfoDisplay, [OPT_WIDE] = kStrOptInfoView,
+  [OPT_PACING] = kStrOptInfoPacing, [OPT_AUDIO] = kStrOptInfoAudio, [OPT_FPS] = ONE_SCREEN(kStrOptInfoFps),
+  [OPT_LANGUAGE] = kStrOptInfoLanguage, [OPT_DISPLAY] = kStrOptInfoDisplay, [OPT_WIDE] = ONE_SCREEN(kStrOptInfoView),
   [OPT_AUTO_UPDATE] = kStrOptInfoAutoUpdate, [OPT_CHANNEL] = kStrOptInfoChannel, [OPT_UPDATES] = kStrOptInfoUpdates,
   [OPT_HUD] = kStrOptInfoHud, [OPT_NOTES] = kStrOptInfoNotes, [OPT_SPOILERS] = kStrOptInfoSpoilers,
   [OPT_CONTROLS] = kStrOptInfoControls, [OPT_AUTO_BOMB] = kStrOptInfoAutoBomb, [OPT_CHARGE_PULL] = kStrOptInfoChargePull, [OPT_AUTO_RUN] = kStrOptInfoAutoRun,
@@ -1889,6 +1895,43 @@ static void DrawOnOffCell(Surface s, OptCell c, UiStr label, bool on) {
 #else
 #define kPortName "SUPER METROID 3DS"
 #endif
+// What the console prints on a button (the code and config.ini use the SNES's and the 3DS's names).
+static const char *KeyLabel(const char *name) {
+#ifdef __vita__
+  if (!strcmp(name, "A")) return kUiCircle;
+  if (!strcmp(name, "B")) return kUiCross;
+  if (!strcmp(name, "X")) return kUiTriangle;
+  if (!strcmp(name, "Y")) return kUiSquare;
+#endif
+  return name;
+}
+
+// A text that names A or B with a colon beside it ("A: GO", "MODERN: B RUNS"), with the console's labels. Good until
+// the next call.
+static const char *KeysInText(const char *text) {
+#ifdef __vita__
+  static char out[256];
+  size_t n = 0;
+  for (const char *p = text; *p && n + 3 < sizeof(out); p++) {
+    if ((*p == 'A' || *p == 'B') && (p == text || p[-1] == ' ') && (p[1] == ' ' || p[1] == ':')) {
+      const char *before = p, *after = p + 1;
+      while (before > text && before[-1] == ' ') before--;
+      while (*after == ' ') after++;
+      if (*after == ':' || (before > text && before[-1] == ':')) {
+        const char name[2] = { *p, 0 };
+        n += (size_t)snprintf(out + n, sizeof(out) - n, "%s", KeyLabel(name));
+        continue;
+      }
+    }
+    out[n++] = *p;
+  }
+  out[n] = 0;
+  return out;
+#else
+  return text;
+#endif
+}
+
 static void DrawOptions(Surface s) {
   OptClampScroll();   // lays the list out too
   if (UiClassic()) {
@@ -1982,8 +2025,9 @@ static void DrawOptions(Surface s) {
 
   // What the cell last tapped does (a hint until then), under a line.
   if (!UiClassic()) UiFillRect(s, kOptX, kOptInfoY - 2, 2 * kOptColW + kOptGap, 1, COL_CELL_EDGE);
-  DrawWrapped(s, kOptX + 2, kOptInfoY + 2, kOptInfoChars, kOptInfoLines, g_opt_info < 0 ? COL_DIM : COL_TEXT,
-              Tr(g_opt_info < 0 ? kStrOptInfoNone : kOptInfo[g_opt_info]));
+  const char *info = Tr(g_opt_info < 0 ? kStrOptInfoNone : kOptInfo[g_opt_info]);
+  if (g_opt_info == OPT_CONTROLS) info = KeysInText(info);
+  DrawWrapped(s, kOptX + 2, kOptInfoY + 2, kOptInfoChars, kOptInfoLines, g_opt_info < 0 ? COL_DIM : COL_TEXT, info);
 
   const int max = OptMaxScroll();
   if (max > 0) {   // the bar, as the save states' list has it
@@ -2177,6 +2221,7 @@ static int DrawKey(Surface s, int x, int y, const char *name) {
     if (name[1] == 'O') UiFillRect(s, x + 4, y + 7, 3, 4, COL_WARN);
     return 11;
   }
+  name = KeyLabel(name);
   const int w = UiTextWidth(name, 1) + 6;
   UiFillRect(s, x, y, w, 11, RGB(36, 48, 72));
   UiFrameRect(s, x, y, w, 11, RGB(110, 140, 190));
@@ -4267,7 +4312,7 @@ bool BottomUi_DrawTopPromptInto(uint32_t *px, int *w, int *h) {
     y += 10;
     y += DrawWrapped(s, kX + 10, y, kChars, 2, kRows[i].note_col, Tr(kRows[i].note)) * 10 + 4;
   }
-  UiDrawText(s, kX, y + 2, 1, COL_DIM, Tr(kStrIntroSkipKeys));
+  UiDrawText(s, kX, y + 2, 1, COL_DIM, KeysInText(Tr(kStrIntroSkipKeys)));
   *h = y + 14;
   UiFrameRect(s, 0, 0, kW, *h, COL_BOX_EDGE);
   return true;
