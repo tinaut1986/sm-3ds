@@ -1983,7 +1983,7 @@ static bool IsBg12(const GpuQuad *q) {
          (q->level == kBgLevel[0][0] || q->level == kBgLevel[0][1] || q->level == kBgLevel[1][0] || q->level == kBgLevel[1][1]);
 }
 
-static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLineCapture *cap, int n) {
+static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLineCapture *cap, int n, int fx_rows) {
   const bool has_cone = g_cone && cap && g_cone[1][0] != kGpuWinNone && g_cone[2][0] != kGpuWinNone;
 #ifdef GPU_BIG_VIEW
   if (!has_cone && !(g_win2_top && g_win2_ext && cap)) return;   // the explosion's rows are worked out the same way
@@ -2057,7 +2057,7 @@ static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLine
             if (-k - liquid >= -16) qd.sx = (int16_t)(qd.sx + cap->line[65 + (-k & 15)].bgLayer[2].hScroll - cap->line[1].bgLayer[2].hScroll);
           } else
 #endif
-          if (layer == 2) {   // the FX layer keeps its tile row (rows above it are the HUD's), as ExtendBand repeats it
+          if (layer == 2 && fx_rows) {   // the FX layer keeps its tile row (rows above it are the HUD's), as ExtendBand repeats it
             const int row = qd.sy >> 3;
             while ((sy >> 3) < row) sy += 8;
           }
@@ -2378,13 +2378,14 @@ bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out,
       b->sub_count = out->quad_count - b->sub_first;
       const bool hud = NarrowBg3(cap, l0, l1);
       if (l0 == 1 && g_extra_top) {
-        ExtendBand(out, b, true, g_extra_top, hud, FxSharesHudMap(cap, orig), cap);
+        const int fx_rows = FxSharesHudMap(cap, orig);
+        ExtendBand(out, b, true, g_extra_top, hud, fx_rows, cap);
 #ifdef GPU_BIG_VIEW
         const bool cut = b->cw_count || (g_win2_top && (inf->partial[0] | inf->partial[1]));
 #else
         const bool cut = b->cw_count;
 #endif
-        if (cut) ConeTopRows(out, b, ppu, cap, g_extra_top);
+        if (cut) ConeTopRows(out, b, ppu, cap, g_extra_top, fx_rows);
       }
     }
     if (l0 == 1) b->y0 = -g_extra_top;

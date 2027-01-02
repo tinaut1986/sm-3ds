@@ -267,8 +267,9 @@ static int WideMargin(void) {
   if (!g_ui.wide || !(GameplayView() || SmWide_TitleMode7() || SmWide_MenuView() || SmWide_GameOverView())) return 0;
 #ifdef __vita__
   // 960x544: SCALED is 224 rows at x2.43, which leaves 70 columns each side; PIXEL PERFECT is x2, 480 columns. The
-  // title and the menus have a picture for 72 each side (the generated art, the stars).
-  if (GameplayView() && g_ui.pixel_perfect) return PixelX1() ? 352 : 112;
+  // title and the menus have a picture for 72 each side (the generated art, the stars); dying and the game over screen have
+  // a plain backdrop, which goes all the way.
+  if ((GameplayView() || SmWide_GameOverView()) && g_ui.pixel_perfect) return PixelX1() ? 352 : 112;
   return g_ui.pixel_perfect ? 72 : 70;
 #endif
   return g_ui.pixel_perfect ? 72 : 60;
@@ -1112,7 +1113,7 @@ int main(int argc, char** argv) {
       // PIXEL PERFECT also has 8 rows above and 8 below the 224 (SCALED fills the height).
       int extra = wide && g_ui.pixel_perfect ? 8 : 0;
 #ifdef __vita__   // the rest of the screen's 272 rows (X2) or 544 (X1)
-      if (extra && GameplayView()) extra = PixelX1() ? 160 : 24;
+      if (extra && (GameplayView() || SmWide_GameOverView())) extra = PixelX1() ? 160 : 24;
 #endif
 
       g_gpu_ppu_obj_x = margin ? g_rtl_oam_shown_x : NULL;
