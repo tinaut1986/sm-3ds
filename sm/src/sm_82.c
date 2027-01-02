@@ -3896,11 +3896,27 @@ CoroutineRet GameState_11_LoadingNextRoom_Async(void) {  // 0x82E288
   return kCoroutineNone;
 }
 
+// 3DS port: REDUX, a door does not wait for the heat's hurt sounds still queued (#79). In a heated room without a suit
+// they are queued faster than they play (PalPreInstr_SamusInHeat), and the door stood still for up to half a second.
+static void DropQueuedHeatSounds(void) {
+  enum { kSfx3_Heat = 0x2D };
+  uint8 w = sfx_readpos[2];
+  for (uint8 r = w; r != sfx_writepos[2]; r = (r + 1) & 0xF) {
+    const uint8 sound = sfx3_queue[r];
+    if (sound == kSfx3_Heat) continue;
+    sfx3_queue[w] = sound;
+    w = (w + 1) & 0xF;
+  }
+  sfx_writepos[2] = w;
+  sfx3_queue[w] = 0;
+}
+
 CoroutineRet DoorTransitionFunction_WaitForSoundsToFinish(void) {  // 0x82E29E
   DetermineWhichEnemiesToProcess();
   EnemyMain();
   DrawSamusEnemiesAndProjectiles();
   EnsureSamusDrawnEachFrame();
+  if (RtlRedux()) DropQueuedHeatSounds();
   if (((sfx_writepos[0] - sfx_readpos[0]) & 0xF) == 0
       && ((sfx_writepos[1] - sfx_readpos[1]) & 0xF) == 0
       && ((sfx_writepos[2] - sfx_readpos[2]) & 0xF) == 0) {

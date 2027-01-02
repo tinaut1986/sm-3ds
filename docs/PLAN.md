@@ -912,7 +912,7 @@ Lessons from mzm that apply directly:
   reads (the doors' instruction lists) is patched in the loaded ROM while the option is on and put back when it goes off, after
   checking the original's bytes. Heavy Physics stays a separate option, as it is optional in Redux. Done in a first batch: red
   doors open with one missile; Redux's faster door animations; door transitions at 8 px a frame with doubled fades
-  (`DoorScrollStep`, WIDE's lean follows); message boxes a button closes after 32 frames, the item's sound not cut; the twelve
+  (`DoorScrollStep`, WIDE's lean follows); a door drops the heat's queued hurt sounds instead of waiting for them (#79, ours, not Redux's); message boxes a button closes after 32 frames, the item's sound not cut; the twelve
   expansion item lists play sound 0x22 instead of the fanfare and keep the music (the chozo orbs' first missile, super missile
   and power bomb keep it, as in Redux); elevators at 2.8000 / 2 px a frame; missile stations reload missiles, super missiles
   and power bombs, with box 22 reading WEAPONS RELOAD (`kWeaponsReloadKey` in `game_text.c`). Host test `tools/redux-test` in
