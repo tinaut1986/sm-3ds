@@ -81,7 +81,7 @@ void Samus_InputHandler(void) {  // 0x918000
 // falling, and Samus goes straight into the morph ball, as Redux's pose table does. The morph ball must be equipped.
 static void Samus_QuickMorph(void) {
   // Ahead of what the table asked for (down alone crouches), as Redux's entry is ahead of the others.
-  if (!RtlRedux() || !(equipped_items & 4))
+  if (!RtlRedux(kRedux_QuickMorph) || !(equipped_items & 4))
     return;
   if (!(button_config_itemcancel_y & joypad1_lastkeys) || !(button_config_down & joypad1_lastkeys))
     return;
@@ -112,8 +112,8 @@ static bool g_air_spin_started;   // the spin below asked for: no new jump when 
 // 3DS port: REDUX's RESPIN is AIR SPIN (Redux's pose table: the jump button in a jump or a fall starts a spin, its code: with
 // no new jump), so REDUX turns it on too (P4.26).
 bool RtlAirSpin(void) {
-  return (g_rtl_air_spin || g_rtl_redux) &&
-         !(game_state >= kGameState_40_TransitionToDemo && game_state <= kGameState_44_TransitionFromDemo);
+  return RtlRedux(kRedux_AirSpin) ||
+         (g_rtl_air_spin && !(game_state >= kGameState_40_TransitionToDemo && game_state <= kGameState_44_TransitionFromDemo));
 }
 
 // 3DS port (#68): after the pose table, which has nothing for the jump button in a plain jump or a fall,
@@ -2945,7 +2945,7 @@ void Samus_HandleTransitionsA_5_4(void) {  // 0x91EFDF
 void Samus_HandleTransitionsA_5_2(void) {  // 0x91EFEF
   if (samus_y_dir != 1) {
     used_for_ball_bounce_on_landing = 0;
-    if (!RtlRedux())   // 3DS port: REDUX keeps the fall's speed (P4.26)
+    if (!RtlRedux(kRedux_KeepSpeed))   // 3DS port: REDUX keeps the fall's speed (P4.26)
       samus_y_subspeed = 0, samus_y_speed = 0;
     samus_is_falling_flag = 1;
     samus_y_dir = 2;
@@ -3442,7 +3442,7 @@ uint8 SamusFunc_F468_SpinJump(void) {  // 0x91F624
       goto LABEL_9;
     }
     AddToHiLo(&samus_x_base_speed, &samus_x_base_subspeed, __PAIR32__(samus_x_extra_run_speed, samus_x_extra_run_subspeed));
-    if (!RtlRedux())   // 3DS port: REDUX keeps the speed booster through a spin jump's turn (P4.26)
+    if (!RtlRedux(kRedux_SpeedBooster))   // 3DS port: REDUX keeps the speed booster through a spin jump's turn (P4.26)
       Samus_CancelSpeedBoost();
     SetHiLo(&samus_x_extra_run_speed, &samus_x_extra_run_subspeed, 0);
     samus_x_accel_mode = 1;

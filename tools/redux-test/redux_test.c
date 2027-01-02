@@ -65,6 +65,8 @@ static const char *const kMoveNames[kMoveCount] = { "space jump at 6 px a frame 
                                                     "x-ray open at once to 26", "power bomb reveals a super missile block",
                                                     "super missile fired down in a jump pushes up (jump held)" };
 
+static const ReduxChange kMoveChange[kMoveCount] = { kRedux_SpaceJump, kRedux_QuickMorph, kRedux_Xray, kRedux_PbReveal, kRedux_Recoil };
+
 static int MoveCheck(int which) {
   switch (which) {
   case kMoveSpace: {   // a spin jump with Space Jump, falling at 6 px a frame: the jump button jumps again only in REDUX's window
@@ -172,14 +174,27 @@ int main(int argc, char **argv) {
     printf("rom data: missile door hits %d -> on %d -> off %d (want 5 1 5), a door frame %d -> %d (want 1 4)\n",
            before, on, off, on2, off2);
     fails += !ok;
+    // Each half of it has its own switch.
+    g_rtl_redux = true;
+    g_rtl_redux_off = 1u << kRedux_MissileDoors;
+    Step(0);
+    const int hits_a = RomByte(0x84C32C), anim_a = RomByte(0x84BEB0);
+    g_rtl_redux_off = 1u << kRedux_FastDoors;
+    Step(0);
+    const int hits_b = RomByte(0x84C32C), anim_b = RomByte(0x84BEB0);
+    g_rtl_redux = false, g_rtl_redux_off = 0;
+    Step(0);
+    const bool split = hits_a == 5 && anim_a == 1 && hits_b == 1 && anim_b == 4;
+    printf("rom data, one left out: missile doors %d %d (want 5 1), fast doors %d %d (want 1 4)\n", hits_a, anim_a, hits_b, anim_b);
+    fails += !split;
   }
 
   // A door transition (Landing Site's lower left door, from the Parlor's side is fine too): REDUX's scrolls
   // and fades in about half the frames.
   static const struct { uint16 room; int which; } kDoors[] = { { 0x92FD, 0 }, { 0x92FD, 1 }, { 0x91F8, 0 }, { 0x91F8, 1 }, { 0x93AA, 0 } };
-  int frames[2] = { -1, -1 };
+  int frames[3] = { -1, -1, -1 };   // without REDUX, with it, with it but for its fast doors
   for (int d = 0; d < (int)(sizeof(kDoors) / sizeof(kDoors[0])) && (frames[0] < 0 || frames[1] < 0); d++) {
-    for (int t = 0; t < 2; t++) {
+    for (int t = 0; t < 3; t++) {
       int fd[2];
       if (pipe(fd)) return 2;
       fflush(stdout);
@@ -187,7 +202,7 @@ int main(int argc, char **argv) {
       if (pid == 0) {
         alarm(120);
         RtlSaveLoad(kSaveLoad_Load, 1);
-        g_rtl_redux = t == 1;
+        g_rtl_redux = t >= 1, g_rtl_redux_off = t == 2 ? 1u << kRedux_FastDoors : 0;
         int f = DoorFrames(kDoors[d].room, kDoors[d].which);
         if (write(fd[1], &f, sizeof(f)) != sizeof(f)) _exit(2);
         _exit(0);
@@ -203,14 +218,14 @@ int main(int argc, char **argv) {
       frames[0] = frames[1] = -1;
     }
   }
-  const bool door_ok = frames[0] > 0 && frames[1] > 0 && frames[1] * 4 < frames[0] * 3;
-  printf("door transition: %d frames, with REDUX %d (want at most 3/4)\n", frames[0], frames[1]);
+  const bool door_ok = frames[0] > 0 && frames[1] > 0 && frames[1] * 4 < frames[0] * 3 && frames[2] == frames[0];
+  printf("door transition: %d frames, with REDUX %d (want at most 3/4), without its fast doors %d (want the first)\n", frames[0], frames[1], frames[2]);
   fails += !door_ok;
 
   // Movement (P4.26's second batch): with REDUX off the original's result, with it on Redux's.
   for (int m = 0; m < kMoveCount; m++) {
-    int got[2] = { -1, -1 };
-    for (int t = 0; t < 2; t++) {
+    int got[4] = { -1, -1, -1, -1 };   // REDUX off, on, on without this change, on with only this change
+    for (int t = 0; t < 4; t++) {
       int fd[2];
       if (pipe(fd)) return 2;
       fflush(stdout);
@@ -218,7 +233,8 @@ int main(int argc, char **argv) {
       if (pid == 0) {
         alarm(120);
         RtlSaveLoad(kSaveLoad_Load, 1);
-        g_rtl_redux = t == 1;
+        g_rtl_redux = t >= 1;
+        g_rtl_redux_off = t == 2 ? 1u << kMoveChange[m] : t == 3 ? ~(1u << kMoveChange[m]) : 0;
         int r = Place() ? MoveCheck(m) : -1;
         if (write(fd[1], &r, sizeof(r)) != sizeof(r)) _exit(2);
         _exit(0);
@@ -229,8 +245,8 @@ int main(int argc, char **argv) {
       close(fd[0]), close(fd[1]);
       got[t] = r;
     }
-    const bool ok = got[0] == 0 && got[1] == 1;
-    printf("%s: off %d, on %d (want 0 then 1)\n", kMoveNames[m], got[0], got[1]);
+    const bool ok = got[0] == 0 && got[1] == 1 && got[2] == 0 && got[3] == 1;
+    printf("%s: off %d, on %d, on without it %d, only it %d (want 0 1 0 1)\n", kMoveNames[m], got[0], got[1], got[2], got[3]);
     fails += !ok;
   }
 

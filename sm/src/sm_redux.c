@@ -3,16 +3,18 @@
 // done again on the C game: Redux's values, the port's own code. What it covers is listed in sm_rtl.h.
 // Part of it is ROM data the C game reads as it runs (the doors' instruction lists): those bytes are
 // patched in the loaded ROM while the option is on and put back when it goes off (RtlRedux_SyncRom,
-// every frame). The rest is code, behind RtlRedux() where the original's code is.
+// every frame). The rest is code, behind RtlRedux(change) where the original's code is.
 #include "ida_types.h"
 #include "sm_rtl.h"
 #include "variables.h"
 #include "funcs.h"
 
 bool g_rtl_redux;   // see sm_rtl.h
+uint32 g_rtl_redux_off;
 
-bool RtlRedux(void) {
-  return g_rtl_redux && !(game_state >= kGameState_40_TransitionToDemo && game_state <= kGameState_44_TransitionFromDemo);
+bool RtlRedux(ReduxChange change) {
+  return g_rtl_redux && !(g_rtl_redux_off >> change & 1) &&
+         !(game_state >= kGameState_40_TransitionToDemo && game_state <= kGameState_44_TransitionFromDemo);
 }
 
 typedef struct { uint32 addr; uint8 original, redux; } ReduxRomByte;
@@ -47,13 +49,13 @@ static const ReduxRomByte kReduxRom[] = {
   { 0x84C4C5, 6, 1 }, { 0x84C4CF, 2, 8 }, { 0x84C4EE, 6, 1 }, { 0x84C4F2, 6, 1 }, { 0x84C4F6, 6, 1 },
   { 0x84C500, 2, 8 }, { 0x84C51F, 6, 1 }, { 0x84C523, 6, 1 }, { 0x84C527, 6, 1 }, { 0x84C531, 2, 8 },
 };
-enum { kReduxRomCount = sizeof(kReduxRom) / sizeof(kReduxRom[0]) };
+enum { kReduxRomCount = sizeof(kReduxRom) / sizeof(kReduxRom[0]), kReduxRomMissileDoors = 4 };   // the first four: the hit counts
 
-static bool g_rom_patched;
+static uint8 g_rom_patched;   // bit 0: the red doors' hit counts are in, bit 1: the doors' animations
 static int8 g_rom_matches = -1;   // -1 not checked yet, 0 not the supported ROM (nothing is patched)
 
 void RtlRedux_SyncRom(void) {
-  bool want = RtlRedux();
+  const uint8 want = RtlRedux(kRedux_MissileDoors) | RtlRedux(kRedux_FastDoors) << 1;
   if (want == g_rom_patched || !g_rom)
     return;
   if (g_rom_matches < 0) {
@@ -65,7 +67,7 @@ void RtlRedux_SyncRom(void) {
   if (!g_rom_matches)
     return;
   for (int i = 0; i < kReduxRomCount; i++)
-    *(uint8 *)RomFixedPtr(kReduxRom[i].addr) = want ? kReduxRom[i].redux : kReduxRom[i].original;
+    *(uint8 *)RomFixedPtr(kReduxRom[i].addr) = (want >> (i >= kReduxRomMissileDoors) & 1) ? kReduxRom[i].redux : kReduxRom[i].original;
   g_rom_patched = want;
 }
 
@@ -81,7 +83,7 @@ static const uint16 kReduxExpansionFanfares[] = {
 static bool g_expansion_sound;
 
 bool RtlRedux_ExpansionSound(const uint8 *plmp) {
-  if (!RtlRedux() || plmp[0] != 2)
+  if (!RtlRedux(kRedux_ItemSounds) || plmp[0] != 2)
     return false;
   size_t off = (size_t)(plmp - 1 - g_rom);
   if ((off >> 15) != 4)   // bank $84

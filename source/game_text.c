@@ -121,7 +121,7 @@ static bool MessageText(int index, MsgText *m) {
   static char rows[3][96];
   memset(m, 0, sizeof(*m));
   if (index <= 0 || index >= kMsgCount || !kMsgKeys[index]) return false;
-  const bool weapons = index == 22 && RtlRedux();
+  const bool weapons = index == 22 && RtlRedux(kRedux_Stations);
   const char *t = UiLang_Get("message boxes", weapons ? kWeaponsReloadKey : kMsgKeys[index]);
   if (weapons && !t) t = kWeaponsReloadEnglish;
   for (int r = 0; r < 3 && t; r++) {

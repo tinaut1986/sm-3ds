@@ -734,7 +734,7 @@ const uint8 *PlmInstr_ActivateEnergyStation(const uint8 *plmp, uint16 k) {  // 0
 
 // 3DS port: REDUX, a missile station reloads the missiles, the super missiles and the power bombs (P4.26).
 static bool WeaponsFull(void) {
-  return samus_missiles == samus_max_missiles && (!RtlRedux() || (samus_super_missiles == samus_max_super_missiles
+  return samus_missiles == samus_max_missiles && (!RtlRedux(kRedux_Stations) || (samus_super_missiles == samus_max_super_missiles
                                                                   && samus_power_bombs == samus_max_power_bombs));
 }
 
@@ -742,7 +742,7 @@ const uint8 *PlmInstr_ActivateMissileStation(const uint8 *plmp, uint16 k) {  // 
   if (!WeaponsFull()) {
     DisplayMessageBox(0x16);
     samus_missiles = samus_max_missiles;
-    if (RtlRedux())
+    if (RtlRedux(kRedux_Stations))
       samus_super_missiles = samus_max_super_missiles, samus_power_bombs = samus_max_power_bombs;
   }
   CallSomeSamusCode(1);
@@ -2280,7 +2280,7 @@ uint8 PlmSetup_D08C_SuperMissileBlockRespawning(uint16 j) {  // 0x84CF67
 
   v1 = projectile_type[projectile_index >> 1] & 0xF00;
   // REDUX (P4.26): a power bomb reveals the block, as a bomb does.
-  if (v1 == 1280 || (v1 == 768 && RtlRedux())) {
+  if (v1 == 1280 || (v1 == 768 && RtlRedux(kRedux_PbReveal))) {
     plm_instr_list_ptrs[j >> 1] = addr_kPlmInstrList_C922;
   } else if (v1 == 512) {
     int v2 = j >> 1;
