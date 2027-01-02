@@ -981,6 +981,10 @@ int main(int argc, char **argv) {
   // MODERN=1: the item boxes' lines of the modern controls (with GAME_LANG); HUD_MARKED=mask: those HUD
   // items drawn as marked (g_rtl_hud_marked, bit 1 missiles, 2 supers), as the modern controls do.
   if (getenv("MODERN")) GameText_SetModernLines(true);
+  if (getenv("PAD_SYMBOLS")) {   // the PS Vita's button symbols in the game's texts, in any language
+    if (!getenv("GAME_LANG")) GameText_Init();
+    GameText_SetPadSymbols(true);
+  }
   // CONTROLS_MENU=1: SPECIAL SETTING MODE's CONTROLS row (RtlControlsMenu), as the console has it.
   if (getenv("CONTROLS_MENU")) g_rtl_controls_menu = &kTestControlsMenu;
   if (getenv("HUD_MARKED")) g_rtl_hud_marked = (uint8)strtol(getenv("HUD_MARKED"), NULL, 0);

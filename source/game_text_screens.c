@@ -970,6 +970,49 @@ static void OptionsScreen(void) {
     ControllerList(&big);   // also while it dissolves in and out
 }
 
+// X's right half is its left one turned around, which a triangle cannot be: a cell of it drawn upside down takes the other
+// char of the half, only mirrored.
+static bool UprightX(uint16_t *cell) {
+  const int c = *cell & 0x3ff;
+  if ((c != 0x93 && c != 0xa3) || !(*cell & 0x8000)) return false;
+  *cell = (uint16_t)((*cell & 0x3c00) | 0x4000 | (c ^ 0x30));
+  return true;
+}
+
+// The menus' round button icons (chars 0x90-0x94 over 0xa0-0xa4; A, X and Y are their left half, mirrored) with a pad's
+// symbols inside (GameText_SetPadSymbols). The rows are that left half: ring, symbol.
+static void PadSymbolIcons(void) {
+  static const struct { uint16_t left, right; const char *rows[16]; } kIcons[4] = {
+    { 0x90, 0, { "........", ".....dee", "....eeff", "...effff", "..efffee", ".deffeff", ".effefff", ".effefff",   // circle
+                 ".effefff", ".effefff", ".deffeff", "..efffee", "...effff", "....eeff", ".....dee", "........" } },
+    { 0x91, 0x92, { "........", ".....dee", "....eeff", "...effff", "..efffff", ".deffeff", ".efffeef", ".effffee",   // cross
+                    ".effffee", ".efffeef", ".deffeff", "..efffff", "...effff", "....eeff", ".....dee", "........" } },
+    { 0x93, 0, { "........", ".....dee", "....eeff", "...effff", "..effffe", ".deffffe", ".efffffe", ".effffef",   // triangle
+                 ".effffef", ".efffeff", ".deffeee", "..efffff", "...effff", "....eeff", ".....dee", "........" } },
+    { 0x94, 0, { "........", ".....dee", "....eeff", "...effff", "..efffff", ".deffeee", ".efffeff", ".efffeff",   // square
+                 ".efffeff", ".efffeff", ".deffeee", "..efffff", "...effff", "....eeff", ".....dee", "........" } },
+  };
+  const BgLayer *bg = &ThePpu()->bgLayer[0];
+  const uint16_t base = bg->tileAdr;
+  for (int i = 0; i < g_mod_count; i++)   // the cells written this frame (ControllerList), then the game's own
+    if ((uint16_t)(g_mod_adr[i] - bg->tilemapAdr) < 0x400) UprightX(&g_mod_val[i]);
+  for (int i = 0; i < 0x400; i++) {
+    const uint16_t adr = (uint16_t)((bg->tilemapAdr + i) & 0x7fff);
+    uint16_t cell = g_shadow[adr];
+    if (!Marked(adr) && UprightX(&cell)) Want(adr, cell);
+  }
+  for (int i = 0; i < 4; i++)
+    for (int half = 0; half < 2; half++) {
+      Tile t, m;
+      TileFromRows(&t, &kIcons[i].rows[half * 8]);
+      WriteTile(base, kIcons[i].left + half * 0x10, 4, &t);
+      if (!kIcons[i].right) continue;
+      for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++) m.px[y][x] = t.px[y][7 - x];
+      WriteTile(base, kIcons[i].right + half * 0x10, 4, &m);
+    }
+}
+
 // ---- File select (game state 4) ----------------------------------------------------------------
 
 static const Phrase kFileSelectBig[] = {
@@ -1587,6 +1630,7 @@ static void Hook(void) {
   // The option menus also in English when the port's LANGUAGE entry is on (LanguageScreens).
   const bool options = game_state == 2 || (game_state == 5 && menu_index < 2 && menu_state == 2);
   if (options && (g_rtl_language_menu || UiLang_Translated())) OptionsScreen();
+  if (options && GameText_PadSymbols()) PadSymbolIcons();
   if (UiLang_Translated()) {
     switch (game_state) {
     case 4: FileSelectScreen(); break;

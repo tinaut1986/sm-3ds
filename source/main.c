@@ -839,6 +839,9 @@ int main(int argc, char** argv) {
   // Pre-release builds (the ones with the debug tools) follow the betas, the others the releases.
   Updater_Init(g_ui.auto_update, g_ui.update_beta);
   GameText_Init();
+#ifdef __vita__
+  GameText_SetPadSymbols(true);
+#endif
 
   g_dspfirm_note = DspFirmUi_Ensure();   // before the audio starts: the sound needs the firmware
 

@@ -26,6 +26,11 @@ bool GameText_MessageBoxShown(void);
 // "(modern line)" keys, English included, instead of the game's own lines.
 void GameText_SetModernLines(bool on);
 
+// The game's A, B, X and Y as a PlayStation pad's circle, cross, triangle and square (the same buttons by position): in
+// the item boxes' lines and in the option menus' icons. Off: as the game draws them.
+void GameText_SetPadSymbols(bool on);
+bool GameText_PadSymbols(void);
+
 // The other screens (game_text_screens.c), set up by GameText_Init.
 void GameTextScreens_Init(void);
 void GameTextScreens_Forget(void);

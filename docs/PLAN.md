@@ -959,7 +959,7 @@ Lessons from mzm that apply directly:
 - [ ] **P4.29** PS Vita version (owner's request, 2027-01-02: "the way mzm's is set up"). *Spec:* `platform/vita/`
   (its README): the 3DS's code over a layer that stands in for libctru, drawing with GXM, one VPK with no ROM. The bottom
   screen is a menu over the game, by touch and by buttons. Everything the 3DS has but the stereo 3D, the HUD that hides with its tab
-  and the web guide. Updates itself from a release's `.vpk`. *Left:* the VPK in
+  and the web guide. Updates itself from a release's `.vpk`. The game's own A, B, X and Y are the pad's symbols (`GameText_SetPadSymbols`; on the host, `PAD_SYMBOLS=1`). *Left:* the VPK in
   `.github/workflows/build-release.yml`; the README for players. *Done when:* the owner has played it on a console and
   a release carries the VPK.
 
