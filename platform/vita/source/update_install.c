@@ -239,6 +239,7 @@ bool VitaInstall_Stage(const char* vpkPath, volatile int* progress, char* error,
     {
         const char* src = Exists(UPDATER_PKG_DIR "/helper/eboot.bin") ? UPDATER_PKG_DIR "/helper" : "app0:helper";
         FILE* mark = fopen(UPDATER_MARK, "w");
+        sceIoRemove(HELPER_USED); /* this helper is a new one */
         if (mark) {
             fputs("pkg\n", mark);
             fclose(mark);
