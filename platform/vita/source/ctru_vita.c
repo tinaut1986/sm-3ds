@@ -16,6 +16,7 @@
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/power.h>
+#include <psp2/rtc.h>
 #include <psp2/sysmodule.h>
 #include <psp2/system_param.h>
 
@@ -108,7 +109,10 @@ Result svcGetThreadPriority(s32 *out, Handle thread) {
 }
 
 void LightLock_Init(LightLock *l) { l->uid = sceKernelCreateMutex("sm_lock", SCE_KERNEL_MUTEX_ATTR_RECURSIVE, 0, NULL); }
-void LightLock_Lock(LightLock *l) { sceKernelLockMutex(l->uid, 1, NULL); }
+void LightLock_Lock(LightLock *l) {
+  if (!l->uid) LightLock_Init(l);
+  sceKernelLockMutex(l->uid, 1, NULL);
+}
 void LightLock_Unlock(LightLock *l) { sceKernelUnlockMutex(l->uid, 1); }
 
 void LightEvent_Init(LightEvent *e, ResetType type) {

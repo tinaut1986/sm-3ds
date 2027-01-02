@@ -287,7 +287,7 @@ static void GpuCheck(void) {
     BottomUi_Toast("GPU check: no GPU frame");
     return;
   }
-  int differ = 0, far = 0;
+  int differ = 0, far = 0, x0 = 256, y0 = 224, x1 = -1, y1 = -1;
   for (int i = 0; i < 256 * 224; i++) {
     int d = 0;
     for (int c = 0; c < 3; c++) {
@@ -296,7 +296,23 @@ static void GpuCheck(void) {
     }
     differ += d > 0;
     far += d > 8;
+    if (d > 0) {
+      const int x = i & 255, y = i >> 8;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
   }
+#if DEBUG_TOOLS
+  if (DebugLink_Checking()) {
+    char line[120];
+    snprintf(line, sizeof(line), "differ=%d over8=%d box=%d,%d-%d,%d state=%02X room=%04X", differ, far, x0, y0, x1, y1,
+             (unsigned)game_state, (unsigned)room_ptr);
+    DebugLink_CheckDone(line);
+    return;
+  }
+#endif
   BottomUi_Busy();
   const int slot = Debug_DumpScreen(g_pixels);
   if (slot >= 0) Debug_DumpExtraImage(slot, "gpu", gpu_px);
@@ -1151,7 +1167,11 @@ int main(int argc, char** argv) {
             else Debug_Log("scene art: no title art found");
           }
           GpuPpu_ShowSceneArt(art);
+#ifdef __vita__
+          GpuPpu3ds_SetMenuStars(wide > 0 && SmWide_MenuView());
+#else
           GpuPpu3ds_SetMenuStars(wide > 0 && g_ui.pixel_perfect && SmWide_MenuView());
+#endif
         }
         {   // Draygon's body: one copy of its picture (the tilemap repeats every 256 rows)
           int bx0, bx1, by0, by1;
@@ -1165,7 +1185,9 @@ int main(int argc, char** argv) {
           }
         }
         GpuPpu_SetNarrowBg3Rows(wide ? kSmWideHudRows : 0);   // the HUD over the room: WIDE only
+#ifndef __vita__   // fast enough to decode them all at once
         GpuPpu_SetDeferTiles(224, true);   // animated tiles and palette changes: at most 224 decoded a frame, the rest later
+#endif
         GpuPpu_SetNoSpriteWrap(margin_l || margin_r);
         GpuPpu_SetNarrowBg3Map(margin_l || margin_r ? kSmWideMessageBoxMap : -1);
         GpuPpu_SetWindow2Extent(margin_l || margin_r ? SmWide_Window2Extent() : NULL);
@@ -1231,6 +1253,10 @@ int main(int argc, char** argv) {
             perf.gpu_fallbacks++;
             perf.gpu_reason = why;
             ppu_replayLines(g_snes->ppu, &g_line_capture, 1, g_line_capture.last_line);
+#if DEBUG_TOOLS
+            if (gpu_check && DebugLink_Checking()) DebugLink_CheckDone(why ? why : "no GPU frame");
+            else
+#endif
             if (gpu_check) BottomUi_Toast(why);
           }
           // The GPU may still be presenting its last frame into the framebuffer.

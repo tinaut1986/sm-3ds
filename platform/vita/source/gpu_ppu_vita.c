@@ -469,6 +469,36 @@ static int PushMix(MixVtx *out, int cap, const GpuFrame *f, const GpuBand *b, in
   return n;
 }
 
+// The menus' stars in the margins, where the game's starfield would repeat (see DrawMenuStars in gpu_ppu_3ds.c).
+// Called with the texel program set.
+static void DrawMenuStars(const GpuFrame *f) {
+  enum { kCount = 30, kDots = 5 };
+  static const uint32_t kDot[kDots] = { 0xDE6BDE, 0x940084, 0xBD00B5, 0xBDB5A5, 0x7B3121 };   // 0xBBGGRR
+  static const uint32_t kGlow[4] = { 0xDE6BDE, 0x940084, 0x5A0042, 0x390018 };                 // centre out
+  static const float kMid[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+  const int left = -f->x0, right = f->x1 - 256, bright = f->bands[0].black ? 0 : f->bands[0].brightness;
+  if (left < 16 || right < 16) return;
+  Begin(2 * kCount * 16);
+  uint32_t s = 0x5eed1234u;
+  for (int side = 0; side < 2; side++)
+    for (int i = 0; i < kCount; i++) {
+      s = s * 1664525u + 1013904223u;
+      const int x = (side ? 256 : f->x0) + (int)((s >> 8) % (uint32_t)(side ? right : left)) + g_pic.off_x;
+      const int y = (int)((s >> 16) % 224u) + kOffY;
+      s = s * 1664525u + 1013904223u;
+      const bool diamond = i < 3;
+      for (int r = diamond ? 3 : 0; r >= 0; r--) {   // the outer steps first
+        const uint32_t c = diamond ? kGlow[r] : kDot[(s >> 12) % kDots];
+        const uint32_t k = (c & 255) * bright / 15 | ((c >> 8 & 255) * bright / 15) << 8 | ((c >> 16) * bright / 15) << 16;
+        for (int dy = -r; dy <= r; dy++) {
+          const int w = r - (dy < 0 ? -dy : dy);
+          Push((float)(x - w), (float)(y + dy), (float)(x + w + 1), (float)(y + dy + 1), 0.5f, kMid, kMid, k | 0xFF000000u);
+        }
+      }
+    }
+  Draw(VitaGxm_WhiteTexture(), g_tex_fp);
+}
+
 static void DrawFinal(const GpuFrame *f) {
   SceGxmContext *ctx = VitaGxm_Context();
   const int cap = f->band_count + f->cw_count * 2 + 2 * (kGpuRows + 2 * kGpuMaxExtraRows) + 64;
@@ -498,6 +528,7 @@ static void DrawFinal(const GpuFrame *f) {
 
   sceGxmSetVertexProgram(ctx, g_tex_vp);
   SetScreen(g_tex_screen);
+  if (g_pic.stars && f->band_count > 0) DrawMenuStars(f);
   Begin(f->mask_count + f->hud_count * f->band_count + 1);
   static const float kMid[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
   for (int i = 0; i < f->mask_count; i++) {
@@ -531,10 +562,7 @@ void GpuPpu3ds_DrawAndPresent(const GpuFrame *f, bool pixel_perfect, float slide
   if (!g_ready) return;
   FlushTextures();
   const u64 t0 = svcGetSystemTick();
-  static bool stars;
-  stars = g_pic.stars;
   g_pic.have = true;
-  g_pic.stars = stars;
   g_pic.pixel_perfect = pixel_perfect;
   g_pic.off_x = -f->x0;
   g_pic.x0 = f->show_x0, g_pic.x1 = f->show_x1, g_pic.y0 = f->y0, g_pic.y1 = f->y1;

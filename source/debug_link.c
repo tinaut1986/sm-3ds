@@ -6,6 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __vita__
+#include <psp2/kernel/sysmem.h>
+#endif
 
 #include "src/types.h"
 #include "src/variables.h"
@@ -34,11 +37,14 @@ enum {
 
 typedef enum {
   OP_NONE, OP_TOUCH, OP_SHOT, OP_STATE_SAVE, OP_STATE_LOAD, OP_STATE_DELETE, OP_STATES, OP_DUMP, OP_SWITCH,
-  OP_STATE_LINE, OP_POKE
+  OP_STATE_LINE, OP_POKE, OP_CHECK
 } LinkOp;
 
+#ifndef LIGHTLOCK_UNLOCKED   // the Vita's 3ds.h has its own
+#define LIGHTLOCK_UNLOCKED 1
+#endif
 // One request at a time: the FTP server serves one client and one command.
-static LightLock g_lock = 1;   // LightLock's unlocked value
+static LightLock g_lock = LIGHTLOCK_UNLOCKED;
 static LightEvent g_done;
 static bool g_done_ready;
 static volatile LinkOp g_op;
@@ -50,6 +56,7 @@ static unsigned g_poke_length;
 static char g_result[kReplyMax];
 static uint64_t g_frame;
 static volatile bool g_state_job_done, g_state_job_ok;
+static bool g_check_done;
 
 // Injected buttons: written by the FTP thread, read by the main thread.
 static volatile uint32_t g_keys_mask;
@@ -88,6 +95,11 @@ static bool ParseKeys(const char *text, uint32_t *mask) {
 // Readable (or writable) for `length` bytes, page by page: a bad address from the PC must not
 // crash the game.
 static bool MemoryOk(uintptr_t address, unsigned length, bool write) {
+#ifdef __vita__
+  (void)write;
+  const SceUID block = sceKernelFindMemBlockByAddr((void *)address, length);
+  return block >= 0;
+#else
   uintptr_t at = address;
   const uintptr_t end = address + length;
   while (at < end) {
@@ -99,6 +111,7 @@ static bool MemoryOk(uintptr_t address, unsigned length, bool write) {
     at = info.base_addr + info.size;
   }
   return true;
+#endif
 }
 
 static int ParseHex(const char *text, uint8_t *out, unsigned cap) {
@@ -272,6 +285,10 @@ bool DebugLink_Command(const char *verb, const char *args, char *reply, unsigned
     RunOnMainThread(OP_DUMP, reply, cap);
     return true;
   }
+  if (!strcmp(verb, "CHECK")) {
+    RunOnMainThread(OP_CHECK, reply, cap);
+    return true;
+  }
   if (!strcmp(verb, "DOORS")) {
     char line[260];
     DoorTest_Status(line, sizeof(line));
@@ -400,6 +417,14 @@ static bool Start(LinkOp op) {
     }
     g_ui.req_dump = true;
     return false;
+  case OP_CHECK:
+    if (g_ui.paused || !g_ui.gpu_render) {
+      snprintf(g_result, sizeof(g_result), "451 The game is paused or the GPU renderer is off.");
+      return true;
+    }
+    g_check_done = false;
+    g_ui.req_gpu_check = true;
+    return false;
   case OP_STATES: {
     const int n = StatesList(list);
     int len = snprintf(g_result, sizeof(g_result), "200 %d:", n);
@@ -468,6 +493,7 @@ static bool Continue(LinkOp op) {
   case OP_DUMP:
     snprintf(g_result, sizeof(g_result), "200 %s", Debug_LastMessage());
     return true;
+  case OP_CHECK: return g_check_done;
   case OP_STATE_SAVE: case OP_STATE_LOAD: {
     if (!g_state_job_done) return false;   // the loop has not run it yet
     const int n = StatesList(list);
@@ -478,6 +504,13 @@ static bool Continue(LinkOp op) {
   }
   default: return true;
   }
+}
+
+bool DebugLink_Checking(void) { return g_active == OP_CHECK && !g_check_done; }
+
+void DebugLink_CheckDone(const char *result) {
+  snprintf(g_result, sizeof(g_result), "200 %s", result);
+  g_check_done = true;
 }
 
 void DebugLink_StateDone(bool ok) {

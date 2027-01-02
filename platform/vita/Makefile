@@ -14,8 +14,8 @@ VERSION ?= $(shell $(MAKE) -s --no-print-directory -C $(ROOT) print-version 2>/d
 TITLE := Super Metroid
 TITLE_ID := SMTV00001
 
-# The 3DS's own: the GPU backend, the installers, the DSP firmware, the FTP server and its remote control, the updater.
-EXCLUDE := gpu_ppu_3ds cia_install hb_install dsp_firm dsp_firm_ui ftp_server net_service debug_link updater
+# The 3DS's own: the GPU backend, the installers, the DSP firmware, the FTP server, the updater.
+EXCLUDE := gpu_ppu_3ds cia_install hb_install dsp_firm dsp_firm_ui ftp_server net_service updater
 SRCS := $(filter-out $(EXCLUDE:%=$(ROOT)/source/%.c),$(wildcard $(ROOT)/source/*.c)) \
 	$(filter-out $(ROOT)/sm/src/main.c $(ROOT)/sm/src/opengl.c,$(wildcard $(ROOT)/sm/src/*.c)) \
 	$(wildcard $(ROOT)/sm/src/snes/*.c) \

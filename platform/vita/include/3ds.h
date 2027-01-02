@@ -51,6 +51,7 @@ Result svcGetThreadPriority(s32 *out, Handle thread);
 
 typedef struct { int32_t uid; } LightLock;   // both locks: a recursive kernel mutex
 typedef LightLock RecursiveLock;
+#define LIGHTLOCK_UNLOCKED { 0 }   // created by the first Lock
 void LightLock_Init(LightLock *l);
 void LightLock_Lock(LightLock *l);
 void LightLock_Unlock(LightLock *l);
