@@ -149,6 +149,8 @@ static bool g_big_on[2];      // the last frame's, per layer
 static bool g_big_view;       // the view asked for needs them
 static uint16_t g_xbig[kGpuBigMapSide * kGpuBigMapSide];   // the X-ray scope's BG2 (XrayBigMap)
 static bool g_xbig_on;
+static int g_big_at[2][2];    // the layer's scroll (horizontal, vertical) on its map
+int SmWide_BigMapAt(int layer, bool vertical) { return g_big_at[layer][vertical]; }
 const uint16_t *SmWide_BigMap(int layer) {
   return !g_big_on[layer] ? NULL : layer == 1 && g_xbig_on ? g_xbig : g_big[layer];
 }
@@ -266,6 +268,7 @@ static void FillView(Ppu *ppu, int n, const uint16 *data, uint8 sc, uint16 hofs,
         }
     }
     g_big_on[n] = true;
+    g_big_at[n][0] = hofs, g_big_at[n][1] = vofs;
     return;
   }
 #endif
@@ -700,6 +703,7 @@ static void XrayMargins(Ppu *ppu) {
     g_xbig_on = was_on;
     XrayBigMap(ppu);
     g_big_on[1] = true;
+    g_big_at[1][0] = reg_BG2HOFS & 15, g_big_at[1][1] = reg_BG2VOFS & 15;
     return;
   }
 #endif
@@ -789,7 +793,8 @@ static bool g_sky_on;
 const uint16_t *SmWide_Bg2Rows(void) { return g_sky_on ? g_sky_scroll : NULL; }
 
 static void SkyMap(void) {
-  if (!RtlSkyRow(0)) return;
+  // A room one screen high (93AA, 968F) never scrolls the sky's rows in: it keeps the picture it was loaded with, in VRAM.
+  if (!RtlSkyRow(0) || room_height_in_scrolls < 2) return;
   uint16_t *big = g_big[1];
   memset(big, 0xFF, sizeof(g_big[1]));
   const int top = (int16)reg_BG2VOFS + 1;
@@ -800,6 +805,7 @@ static void SkyMap(void) {
   }
   for (int r = -g_top; r < 224 + g_bottom; r++) g_sky_scroll[kGpuMaxExtraRows + r] = RtlSkyScroll(top + r);
   g_big_on[1] = g_sky_on = true;
+  g_big_at[1][0] = reg_BG2HOFS, g_big_at[1][1] = reg_BG2VOFS;
 }
 #endif
 

@@ -1177,8 +1177,8 @@ int main(int argc, char** argv) {
         const bool x1 = wide == 352;
         VitaGpu_SetX1(x1, 112 - hud_x, 24 - hud_y);
         GpuPpu_SetHudSpread((x1 ? 112 : wide) * spread / 100, (x1 ? 24 : rows_top + hud_y) * spread / 100);
-        GpuPpu_SetBigMap(0, wide ? SmWide_BigMap(0) : NULL);
-        GpuPpu_SetBigMap(1, wide ? SmWide_BigMap(1) : NULL);
+        for (int i = 0; i < 2; i++)
+          GpuPpu_SetBigMap(i, wide ? SmWide_BigMap(i) : NULL, SmWide_BigMapAt(i, false), SmWide_BigMapAt(i, true));
         GpuPpu_SetLiquid(wide ? SmWide_LiquidRow() : kGpuNoLiquid);
         GpuPpu_SetBg2Rows(wide ? SmWide_Bg2Rows() : NULL);
         GpuPpu_SetWindow2ExtentTop(margin_l || margin_r ? SmWide_Window2ExtentTop() : NULL);

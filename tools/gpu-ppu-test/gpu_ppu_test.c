@@ -221,16 +221,14 @@ static void TestWide(const char *label) {
   int bx0, bx1, by0, by1;
   if (getenv("WIDE_BG2_CLIP") && SmWide_Bg2Clip(&bx0, &bx1, &by0, &by1)) GpuPpu_SetLayerClip(1, bx0, bx1, by0, by1);
 #ifdef GPU_BIG_VIEW
-  GpuPpu_SetBigMap(0, SmWide_BigMap(0));
-  GpuPpu_SetBigMap(1, SmWide_BigMap(1));
+  for (int i = 0; i < 2; i++) GpuPpu_SetBigMap(i, SmWide_BigMap(i), SmWide_BigMapAt(i, false), SmWide_BigMapAt(i, true));
   GpuPpu_SetLiquid(SmWide_LiquidRow());
   GpuPpu_SetBg2Rows(SmWide_Bg2Rows());
   GpuPpu_SetWindow2ExtentTop(SmWide_Window2ExtentTop());
 #endif
   const bool built = GpuPpu_BuildFrame(g_snes->ppu, &g_cap, &g_frame, &why);
 #ifdef GPU_BIG_VIEW
-  GpuPpu_SetBigMap(0, NULL);
-  GpuPpu_SetBigMap(1, NULL);
+  for (int i = 0; i < 2; i++) GpuPpu_SetBigMap(i, NULL, 0, 0);
   GpuPpu_SetLiquid(kGpuNoLiquid);
   GpuPpu_SetBg2Rows(NULL);
   GpuPpu_SetWindow2ExtentTop(NULL);
@@ -349,8 +347,14 @@ static void TestWide(const char *label) {
   // Moved down, it covers rows up to 30 + hud_y. The HUD's rows also show the FX layer and
   // colour math of the rows below (gpu_ppu.c, SynthHudLine), which the SNES never drew there:
   // compared from under the HUD.
+  // A room that shakes shows, at the game's own edges, a column its tilemap does not have yet (stale blocks); a big map has
+  // the right ones: those columns are not compared then.
+  int edge = 0;
+#ifdef GPU_BIG_VIEW
+  if (SmWide_BigMap(0) && reg_BG1HOFS != (uint16)(bg1_x_offset + layer1_x_pos)) edge = 8;
+#endif
   for (int y = 31 + (hud_y > 0 ? hud_y : 0); y < (hud_x && gameplay_BG3SC == 0x58 ? 0 : kGpuRows); y++)
-    n += memcmp(&g_w[(y + ey) * pitch + ml * 4], &g_n[y * kPitch], 256 * 4) != 0;
+    n += memcmp(&g_w[(y + ey) * pitch + (ml + edge) * 4], &g_n[y * kPitch + edge * 4], (256 - 2 * edge) * 4) != 0;
   if (n) {
     g_wide_bad++;
     printf("%s: WIDE middle differs from the normal frame on %d rows\n", label, n);

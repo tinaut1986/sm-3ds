@@ -482,7 +482,13 @@ enum { kSurfaces = 8, kGpuXPlanes = 8 };
 #ifdef GPU_BIG_VIEW
 enum { kMapSide = kGpuBigMapSide };
 static const uint16_t *g_big_map[2];
-void GpuPpu_SetBigMap(int layer, const uint16_t *map) { g_big_map[layer] = map; }
+static int g_big_at[2][2];   // the layer's scroll on its big map
+void GpuPpu_SetBigMap(int layer, const uint16_t *map, int hofs, int vofs) {
+  g_big_map[layer] = map;
+  g_big_at[layer][0] = hofs, g_big_at[layer][1] = vofs;
+}
+// `scroll` (modulo 512) as the one nearest to `at`.
+static uint16_t NearScroll(int scroll, int at) { return (uint16_t)(at + ((scroll - at + 256) & 511) - 256); }
 static inline const uint16_t *BigMap(int layer) { return layer < 2 ? g_big_map[layer] : NULL; }
 static int g_liquid = kGpuNoLiquid;
 void GpuPpu_SetLiquid(int row) { g_liquid = row; }
@@ -1800,7 +1806,8 @@ static void Bg2RowShift(const PpuLineCapture *cap, int surface, int r, int *dh, 
   const BgLayer *first_line = &cap->line[1].bgLayer[1];
   *dh = *dv = 0;
   if (g_bg2_rows) {
-    *dh = (int16_t)(g_bg2_rows[kGpuMaxExtraRows + r] - first_line->hScroll);
+    const int h = g_bg2_rows[kGpuMaxExtraRows + r];
+    *dh = (int16_t)((g_big_map[1] ? NearScroll(h, g_big_at[1][0]) : h) - first_line->hScroll);
   } else if (r - 16 >= surface) {
     const BgLayer *wave = &cap->line[65 + (r & 15)].bgLayer[1];
     *dh = (int16_t)(wave->hScroll - first_line->hScroll), *dv = (int16_t)(wave->vScroll - first_line->vScroll);
@@ -2254,7 +2261,7 @@ bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out,
   while (g <= kGpuRows && orig->line[g].forcedBlank) g++;
   g_hud_synth = g_narrow_bg3_rows > 0 && !g_m7_under_hud && g <= kGpuRows && orig->line[g].mode != 7;
 #ifdef GPU_BIG_VIEW
-  const bool own_lines = g_hud_synth || last > kGpuRows || g_bg2_rows;
+  const bool own_lines = g_hud_synth || last > kGpuRows || g_bg2_rows || g_big_map[0] || g_big_map[1];
 #else
   const bool own_lines = g_hud_synth || last > kGpuRows;
 #endif
@@ -2284,6 +2291,11 @@ bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out,
 #ifdef GPU_BIG_VIEW
     for (int l = 1; g_bg2_rows && l <= last; l++)
       if (l <= g_narrow_bg3_rows + 1 || l > kGpuRows) work.line[l].bgLayer[1].hScroll = g_bg2_rows[kGpuMaxExtraRows + l - 1];
+    for (int i = 0; i < 2; i++)
+      for (int l = 1; g_big_map[i] && l <= last; l++) {
+        BgLayer *bg = &work.line[l].bgLayer[i];
+        bg->hScroll = NearScroll(bg->hScroll, g_big_at[i][0]), bg->vScroll = NearScroll(bg->vScroll, g_big_at[i][1]);
+      }
 #endif
     cap = &work;
   }

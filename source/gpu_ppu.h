@@ -233,8 +233,10 @@ void GpuPpu_SetLayerClip(int layer, int x0, int x1, int y0, int y1);
 // A view larger than the SNES's tilemaps (512x256 px): BG1 or BG2 (`layer` 0 or 1) of the next frames is drawn from `map`,
 // kGpuBigMapSide tiles each way (1024x1024 px, where the layer's scroll repeats), instead of its tilemap in VRAM. Entries as
 // the PPU's, kGpuBigMapNone where the view does not reach (such a tile is neither decoded nor shown). NULL: its own tilemap.
+// `hofs`, `vofs`: the layer's scroll on the map. Scrolls a line has from HDMA may be cut to 9 bits (SM's waves), enough for a
+// tilemap but not for this map: each line gets the one nearest to it.
 enum { kGpuBigMapSide = 128, kGpuBigMapNone = 0xFFFF };
-void GpuPpu_SetBigMap(int layer, const uint16_t *map);
+void GpuPpu_SetBigMap(int layer, const uint16_t *map, int hofs, int vofs);
 // The room's liquid (water, lava, acid: BG3) has its surface at screen row `row`, which may be above or below the view:
 // SM's scroll only says it for a surface in the view, and the many rows a large view adds have to go on from it.
 // kGpuNoLiquid: none (those rows repeat the nearest line's).

@@ -80,6 +80,7 @@ const int16_t (*SmWide_Window2ExtentTop(void))[2];   // GpuPpu_SetWindow2ExtentT
 // The last frame's blocks of BG1 (0) or BG2 (1) for GpuPpu_SetBigMap, when the view is larger than the tilemaps; NULL: the
 // tilemap in VRAM has them all.
 const uint16_t *SmWide_BigMap(int layer);
+int SmWide_BigMapAt(int layer, bool vertical);   // the layer's scroll on it
 int SmWide_LiquidRow(void);   // GpuPpu_SetLiquid
 const uint16_t *SmWide_Bg2Rows(void);   // GpuPpu_SetBg2Rows
 #endif
