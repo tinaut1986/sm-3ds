@@ -176,6 +176,7 @@ static const char *const kPacing[] = { "AUTO", "LOCK 30", "NO SKIP" };
 static const char *const kTint[] = { "OFF", "PLANES", "DRAW ORDER", "STEREO DEPTH" };
 static const char *const kGpuTest[] = { "OFF", "BG NOT TEXTURED", "NO BG", "NO SPRITES", "NO TOP PASS", "NO COLOUR MATH",
                                         "NO CLEARS", "NO STRIP RUNS" };
+static const char *const kDisplay[] = { "OFF", "ON", "X1" };
 static const char *const kFps[] = { "OFF", "TOP-LEFT", "TOP-RIGHT", "BOTTOM-LEFT", "BOTTOM-RIGHT" };
 
 static const Switch *Switches(int *count) {
@@ -189,7 +190,7 @@ static const Switch *Switches(int *count) {
       { "PLANE TINT", &g_ui.plane_tint, NULL, 4, kTint },
       { "GPU TEST", &g_ui.gpu_test, NULL, 8, kGpuTest },
       { "WIDE", NULL, &g_ui.wide, 0, NULL },
-      { "PIXEL PERFECT", NULL, &g_ui.pixel_perfect, 0, NULL },
+      { "PIXEL PERFECT", &g_ui.pixel_perfect, NULL, kDisplayCount, kDisplay },
       { "FRAMES", &g_ui.pacing, NULL, 3, kPacing },
       { "AUDIO", NULL, &g_ui.audio_on, 0, NULL },
       { "FPS", &g_ui.fps_overlay, NULL, 5, kFps },

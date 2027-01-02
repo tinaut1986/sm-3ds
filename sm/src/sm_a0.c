@@ -580,7 +580,7 @@ void DetermineWhichEnemiesToProcess(void) {  // 0xA08EB6
                    || (int16)(v1->x_width + v1->x_pos - layer1_x_pos + g_rtl_wide_margin_left) >= 0
                    && (int16)(v1->x_width + layer1_x_pos + 256 + g_rtl_wide_margin_right - v1->x_pos) >= 0
                    && (int16)(v1->y_pos + 8 + g_rtl_wide_extra_top - layer1_y_pos) >= 0
-                   && (int16)(layer1_y_pos + 248 - v1->y_pos) >= 0) {
+                   && (int16)(layer1_y_pos + 248 + g_rtl_tall_bottom - v1->y_pos) >= 0) {
           uint16 v3 = active_enemy_indexes_write_ptr;
           active_enemy_indexes[active_enemy_indexes_write_ptr >> 1] = cur_enemy_index;
           active_enemy_indexes_write_ptr = v3 + 2;
@@ -1955,7 +1955,7 @@ void WriteEnemyOams(void) {  // 0xA0944A
         // 3DS port: each part anchors its own pieces (a part may be far from the enemy's
         // position, more than the 128 px RtlOamTag can tell apart).
         RtlOamSetAnchor((int16)(E->x_pos - layer1_x_pos + ext->xpos), (int16)(E->y_pos - layer1_y_pos + ext->ypos));
-        if (RtlSpriteXInRange(x) && ((y + 128) & 0xFE00) == 0) {   // 3DS port: x widened by the WIDE margins
+        if (RtlSpriteXInRange(x) && (((y + 128) & 0xFE00) == 0 || RtlTallRow(y, 256))) {   // 3DS port: x widened by the WIDE margins
           if (HIBYTE(y))
             DrawSpritemapWithBaseTileOffscreen(E->bank, ext->spritemap, x, y, r3, r0);
           else
@@ -3013,7 +3013,7 @@ uint16 CheckIfEnemyIsOnScreen(void) {  // 0xA0AD70
   // 3DS port (WIDE): the margins count as screen, or the pipe bugs and the like reset at the normal view's edge.
   const uint16 ml = g_rtl_wide_margin_left, mr = g_rtl_wide_margin_right;
   return (int16)(v0->x_pos - layer1_x_pos + ml) < 0 || (int16)(layer1_x_pos + 256 + mr - v0->x_pos) < 0 || 
-      (int16)(v0->y_pos - layer1_y_pos) < 0 || (int16)(layer1_y_pos + 256 - v0->y_pos) < 0;
+      (int16)(v0->y_pos - layer1_y_pos + g_rtl_tall_top) < 0 || (int16)(layer1_y_pos + 256 + g_rtl_tall_bottom - v0->y_pos) < 0;
 }
 
 uint16 EnemyFunc_ADA3(uint16 a) {  // 0xA0ADA3
@@ -3026,7 +3026,7 @@ uint16 EnemyWithNormalSpritesIsOffScreen(void) {  // 0xA0ADE7
   EnemyData *E = gEnemyData(cur_enemy_index);
   const uint16 ml = g_rtl_wide_margin_left, mr = g_rtl_wide_margin_right;   // 3DS port (WIDE)
   return (int16)(E->x_width + E->x_pos - layer1_x_pos + ml) < 0 || (int16)(E->x_width + layer1_x_pos + 256 + mr - E->x_pos) < 0 ||
-      (int16)(E->y_pos + 8 + g_rtl_wide_extra_top - layer1_y_pos) < 0 || (int16)(layer1_y_pos + 248 - E->y_pos) < 0;
+      (int16)(E->y_pos + 8 + g_rtl_wide_extra_top - layer1_y_pos) < 0 || (int16)(layer1_y_pos + 248 + g_rtl_tall_bottom - E->y_pos) < 0;
 }
 
 uint16 DetermineDirectionOfSamusFromEnemy(void) {  // 0xA0AE29

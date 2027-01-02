@@ -26,5 +26,8 @@ void VitaNav_Box(int x, int y, int w, int h);
 
 // gpu_ppu_vita.c: a picture the CPU renderer drew, and the game's picture on the display.
 void VitaGpu_SoftPicture(const uint32_t *px, bool pixel_perfect);
+// PIXEL PERFECT X1, for the next frame: a pixel of the game is one of the screen, and the HUD list is drawn twice as
+// large, its pixel (x, y) at screen pixel (2 * (x + hud_dx), 2 * (y + hud_dy)).
+void VitaGpu_SetX1(bool on, int hud_dx, int hud_dy);
 void VitaGpu_PreparePicture(void);
 void VitaGpu_DrawPicture(void);

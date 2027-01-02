@@ -42,6 +42,10 @@ change tab.
   makes of those loops crash there.
 - **Mode 7's textures keep the order of the list** (`DrawLayers`): several share a priority level in Ceres' shaft.
 - Tile decoding is never put off to the next frame, as the 3DS does under load: every frame is the CPU renderer's picture.
-- PIXEL PERFECT is 2x: 448 rows of the 544, plus 8 rows of room above and below.
+- PIXEL PERFECT fills the screen at X2 (480x272 of the room) or X1 (960x544, its HUD at X2); X3 would need 672 rows. X1 and
+  X2 show more room than the SNES's tilemaps hold: the blocks come from maps of their own (`GPU_BIG_VIEW`,
+  `GpuPpu_SetBigMap`). The title and the menus stay at X2, and so does the SNES's own view (VIEW: ORIGINAL).
+- X1's shaders work in half precision and its last pass draws straight into the display: with full precision and a copy it
+  ran at 45 fps.
 - The system does not let a running app replace itself, and uninstalling the helper in the run it has just opened sends
   the player to the home screen, so the next run does it.

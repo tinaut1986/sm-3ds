@@ -763,8 +763,11 @@ void AtmosphericTypeFunc_1_FootstepSplash(uint16 k, uint16 j) {  // 0x908AC5
 
 void AtmosphericTypeFunc_Common(uint16 j, uint16 a) {  // 0x908B74
   int v1 = j >> 1;
-  if (((atmospheric_gfx_y_pos[v1] - layer1_y_pos) & 0xFF00) == 0)
+  if (RtlTallRow(atmospheric_gfx_y_pos[v1] - layer1_y_pos, 256)) {
+    RtlTallAnchor(atmospheric_gfx_x_pos[v1] - layer1_x_pos, atmospheric_gfx_y_pos[v1] - layer1_y_pos);
     DrawSamusSpritemap(a, atmospheric_gfx_x_pos[v1] - layer1_x_pos, atmospheric_gfx_y_pos[v1] - layer1_y_pos);
+    RtlTallAnchorEnd();
+  }
 }
 
 void AtmosphericTypeFunc_3_DivingSplash(uint16 k, uint16 j) {  // 0x908B16
@@ -3040,8 +3043,8 @@ uint8 DeleteProjectileIfFarOffScreen(void) {  // 0x90B16A
   if (!sign16(v0 + 64 + g_rtl_wide_margin_left)) {
     if (sign16(v0 - 320 - g_rtl_wide_margin_right)) {
       v2 = projectile_y_pos[projectile_index >> 1] - layer1_y_pos;
-      if (!sign16(v2 + 64)) {
-        if (sign16(v2 - 320))
+      if (!sign16(v2 + 64 + g_rtl_tall_top)) {
+        if (sign16(v2 - 320 - g_rtl_tall_bottom))
           return 0;
       }
     }
@@ -3373,12 +3376,12 @@ LABEL_21:;
           if ((int16)(oam_next_ptr - 512) < 0) {
             int v21 = v0 >> 1;
             v22 = projectiletrail_right_x_pos[v21] - layer1_x_pos;
-            if ((v22 & 0xFF00) == 0) {
+            if (RtlTallColumn(v22, 256)) {
               v23 = gOamEnt(oam_next_ptr);
               *(uint16 *)&v23->xcoord = v22;
               v24 = projectiletrail_right_y_pos[v21] - layer1_y_pos;
-              if ((v24 & 0xFF00) == 0) {
-                *(uint16 *)&v23->ycoord = v24;
+              if (RtlTallRow(v24, 256)) {
+                *(uint16 *)&v23->ycoord = v24; RtlTallTrail(v20, v22, v24);
                 *(uint16 *)&v23->charnum = projectiletrail_right_tile_and_attribs[v21];
                 oam_next_ptr = v20 + 4;
               }
@@ -3397,12 +3400,12 @@ LABEL_10:;
     if ((int16)(oam_next_ptr - 512) < 0) {
       int v9 = v0 >> 1;
       v10 = projectiletrail_left_x_pos[v9] - layer1_x_pos;
-      if ((v10 & 0xFF00) == 0) {
+      if (RtlTallColumn(v10, 256)) {
         v11 = gOamEnt(oam_next_ptr);
         *(uint16 *)&v11->xcoord = v10;
         v12 = projectiletrail_left_y_pos[v9] - layer1_y_pos;
-        if ((v12 & 0xFF00) == 0) {
-          *(uint16 *)&v11->ycoord = v12;
+        if (RtlTallRow(v12, 256)) {
+          *(uint16 *)&v11->ycoord = v12; RtlTallTrail(v8, v10, v12);
           *(uint16 *)&v11->charnum = projectiletrail_left_tile_and_attribs[v9];
           oam_next_ptr = v8 + 4;
         }
@@ -3416,12 +3419,12 @@ LABEL_10:;
       int v27 = k >> 1;
       if (projectiletrail_left_instr_timer[v27]) {
         v28 = projectiletrail_left_x_pos[v27] - layer1_x_pos;
-        if ((v28 & 0xFF00) == 0) {
+        if (RtlTallColumn(v28, 256)) {
           v29 = gOamEnt(oam_next_ptr);
           *(uint16 *)&v29->xcoord = v28;
           v30 = projectiletrail_left_y_pos[v27] - layer1_y_pos;
-          if ((v30 & 0xFF00) == 0) {
-            *(uint16 *)&v29->ycoord = v30;
+          if (RtlTallRow(v30, 256)) {
+            *(uint16 *)&v29->ycoord = v30; RtlTallTrail(v26, v28, v30);
             *(uint16 *)&v29->charnum = projectiletrail_left_tile_and_attribs[v27];
             oam_next_ptr = v26 + 4;
           }
@@ -3433,12 +3436,12 @@ LABEL_10:;
       int v32 = k >> 1;
       if (projectiletrail_right_instr_timer[v32]) {
         v33 = projectiletrail_right_x_pos[v32] - layer1_x_pos;
-        if ((v33 & 0xFF00) == 0) {
+        if (RtlTallColumn(v33, 256)) {
           v34 = gOamEnt(oam_next_ptr);
           *(uint16 *)&v34->xcoord = v33;
           v35 = projectiletrail_right_y_pos[v32] - layer1_y_pos;
-          if ((v35 & 0xFF00) == 0) {
-            *(uint16 *)&v34->ycoord = v35;
+          if (RtlTallRow(v35, 256)) {
+            *(uint16 *)&v34->ycoord = v35; RtlTallTrail(v31, v33, v35);
             *(uint16 *)&v34->charnum = projectiletrail_right_tile_and_attribs[v32];
             oam_next_ptr = v31 + 4;
           }
@@ -3781,7 +3784,7 @@ void DrawFlareAnimationComponent(uint16 k) {  // 0x90BBE1
       v5 = samus_y_pos + kProjectileOriginOffsets_Y[v4] - r24 - layer1_y_pos;
     }
     r18 = v5;
-    if ((v5 & 0xFF00) == 0)
+    if (RtlTallRow(v5, 256))
       DrawBeamGrappleSpritemap(r22, r20, r18);
     if ((ceres_status & 0x8000) != 0)
       samus_y_pos = old_y, samus_x_pos = old_x;

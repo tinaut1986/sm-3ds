@@ -966,6 +966,12 @@ void HdmaobjPreInstr_PowerBombExplode_Stage5_Afterglow(uint16 k) {  // 0x888B98
 }
 
 uint8 g_rtl_pb_half_width[256];
+// 3DS port: the rows the shape does not write this frame: none from `rows` on, and below `inner` as wide as that one (the
+// game fills those of its tables itself).
+static void PowerBombHalfWidthRows(int inner, int rows) {
+  for (int i = 0; i < inner; i++) g_rtl_pb_half_width[i] = g_rtl_pb_half_width[inner];
+  if (rows < 256) memset(g_rtl_pb_half_width + rows, 0, 256 - rows);
+}
 
 void CalculatePowerBombHdma_LeftOfScreen(uint16 k, const uint8 *j) {  // 0x888BEA
   do {
@@ -982,6 +988,7 @@ void CalculatePowerBombHdma_LeftOfScreen(uint16 k, const uint8 *j) {  // 0x888BE
     ++j;
     ++k;
   } while (k != 192);
+  PowerBombHalfWidthRows(0, k);
 }
 
 void CalculatePowerBombHdma_OnScreen(uint16 k, const uint8 *j) {  // 0x888C12
@@ -998,6 +1005,7 @@ void CalculatePowerBombHdma_OnScreen(uint16 k, const uint8 *j) {  // 0x888C12
     ++j;
     ++k;
   } while (k != 192);
+  PowerBombHalfWidthRows(0, k);
 }
 
 void CalculatePowerBombHdma_RightOfScreen(uint16 k, const uint8 *j) {  // 0x888C3A
@@ -1014,6 +1022,7 @@ void CalculatePowerBombHdma_RightOfScreen(uint16 k, const uint8 *j) {  // 0x888C
     ++j;
     ++k;
   } while (k != 192);
+  PowerBombHalfWidthRows(0, k);
 }
 
 void CalculatePowerBombHdmaObjectTablePtrs(uint16 k) {  // 0x888C62
@@ -1150,6 +1159,7 @@ void HdmaobjPreInstr_PowerBombExplode_ExplosionYellow(uint16 k) {  // 0x888DE9
     v2 = CalculatePowerBombHdmaScaled_LeftOfScreen(kk, 96, GET_HIBYTE(power_bomb_explosion_radius));
   }
   int i = k_out;
+  PowerBombHalfWidthRows(k_out, kk + 1);
   do {
     power_bomb_explosion_left_hdma[i] = v2;
     power_bomb_explosion_right_hdma[i] = GET_HIBYTE(v2);
@@ -1239,6 +1249,7 @@ void HdmaobjPreInstr_PowerBombExplode_PreExplosionWhite(uint16 k) {  // 0x8890DF
     v2 = CalculatePowerBombHdmaScaled_LeftOfScreen(kk, v1, HIBYTE(power_bomb_pre_explosion_flash_radius));
   }
   uint8 i = k_out;
+  PowerBombHalfWidthRows(k_out, kk + 1);
   do {
     power_bomb_explosion_left_hdma[i] = v2;
     power_bomb_explosion_right_hdma[i] = HIBYTE(v2);
@@ -1452,6 +1463,7 @@ void HdmaobjPreInstr_CrystalFlash_Stage1_Explosion(uint16 k) {  // 0x88A552
     v2 = CalculateCrystalFlashHdmaDataTablesScaled_LeftOfScreen(kk, 96);
   }
   int i = k_out;
+  PowerBombHalfWidthRows(k_out, kk + 1);
   do {
     power_bomb_explosion_left_hdma[(uint8)i] = v2;
     power_bomb_explosion_right_hdma[(uint8)i] = GET_HIBYTE(v2);
@@ -1768,6 +1780,25 @@ void RoomCode_ScrollingSkyLand(void) {  // 0x88AF8D
 
 void RoomMainAsm_ScrollingSkyOcean(void) {  // 0x88AF99
   RoomMainAsm_ScrollingSky((const uint16 *)RomPtr_88(addr_off_88ADA6));
+}
+
+const uint8 *RtlSkyRow(int ty) {
+  uint16 table;
+  switch (room_main_code_ptr) {
+  case (uint16)fnRoomCode_ScrollingSkyLand_: case (uint16)fnRoomCode_ScrollingSkyLand_Shakes: table = addr_off_88AD9C; break;
+  case (uint16)fnRoomCode_ScrollingSkyOcean_: table = addr_off_88ADA6; break;
+  default: return NULL;
+  }
+  if (ty < 0 || ty >= room_height_in_scrolls * 32) return NULL;
+  const uint16 page = ((const uint16 *)RomPtr_88(table))[ty >> 5];
+  return page & 0x8000 ? RomPtr_8A(page + (ty & 31) * 64) : NULL;
+}
+
+uint16 RtlSkyScroll(int y) {
+  for (int i = 0; i < 23; i++)
+    if (y >= kHdmaScrollEntrys[i].top_pos && y < kHdmaScrollEntrys[i + 1].top_pos)
+      return *(uint16 *)&g_ram[kHdmaScrollEntrys[i].hdma_data_table_entry + 2];
+  return 0;
 }
 
 static const SpawnHdmaObject_Args unk_88B08C = { 0x42, 0x11, 0xb0ac };
