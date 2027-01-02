@@ -144,7 +144,12 @@ static void UserAgent(char *out, size_t size) {
   while (n > 0 && ver[n - 1] == '.') n--;
   ver[n] = 0;
   if (!ver[0]) snprintf(ver, sizeof(ver), "0.0");
-  int len = snprintf(out, size, "SuperMetroid3DS/%s (Nintendo 3DS) ", ver);
+#ifdef __vita__
+  static const char kConsole[] = "PlayStation Vita";
+#else
+  static const char kConsole[] = "Nintendo 3DS";
+#endif
+  int len = snprintf(out, size, "SuperMetroid3DS/%s (%s) ", ver, kConsole);
   if (len > 0 && (size_t)len < size && g_client) rc_client_get_user_agent_clause(g_client, out + len, size - len);
 }
 

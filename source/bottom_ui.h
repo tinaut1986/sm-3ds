@@ -92,6 +92,12 @@ void BottomUi_Busy(void);
 // BottomUi_ButtonCaptured (the frontend's pad bit, B Y SELECT START Up Down Left Right A X L R
 // from bit 0, or -1 for a button that is not a game button) and the game does not see it.
 bool BottomUi_CapturingButton(void);
+// The menu by buttons (the PS Vita): the next or the previous tab, out of a window (false: none was open), and a
+// redraw when it is opened.
+void BottomUi_NavTab(int dir);
+bool BottomUi_NavBack(void);
+bool BottomUi_NavSlider(int x, int y, int dir);   // the OPTIONS bar at (x, y) a step to a side; false: there is none
+void BottomUi_Refresh(void);
 void BottomUi_ButtonCaptured(int pad_bit);
 
 void BottomUi_TouchDown(int x, int y);

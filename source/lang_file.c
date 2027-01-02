@@ -6,8 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef __3DS__
-static const char *const kDefaultDirs[] = { "romfs:/lang", "sdmc:/3ds/Super Metroid 3DS/lang" };
+#if defined(__3DS__) || defined(__vita__)
+#include "app_paths.h"
+static const char *const kDefaultDirs[] = { APP_FILES "/lang", APP_DATA_DIR "/lang" };
 #elif defined(LANG_DIR)   // the host tools: the repository's romfs/lang, given by their build
 static const char *const kDefaultDirs[] = { LANG_DIR };
 #else

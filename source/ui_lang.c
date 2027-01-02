@@ -5,7 +5,7 @@
 
 #include "lang_file.h"
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 #include <3ds.h>
 #endif
 
@@ -347,7 +347,7 @@ UiLang UiLang_FromCode(const char *code) { return Lang_Find(code); }
 const char *UiLang_Name(UiLang lang) { return Lang_Info(lang)->name; }
 
 UiLang UiLang_FromSystem(void) {
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
   static const char *const kCodes[] = {
     [CFG_LANGUAGE_JP] = "ja", [CFG_LANGUAGE_EN] = "en", [CFG_LANGUAGE_FR] = "fr", [CFG_LANGUAGE_DE] = "de",
     [CFG_LANGUAGE_IT] = "it", [CFG_LANGUAGE_ES] = "es", [CFG_LANGUAGE_ZH] = "zh", [CFG_LANGUAGE_KO] = "ko",

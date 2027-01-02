@@ -6,7 +6,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 #include <3ds.h>
 #endif
 
@@ -101,7 +101,7 @@ static size_t Pack(const uint16_t *px, uint16_t *out) {
 }
 
 static unsigned NowMs(void) {
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
   return (unsigned)osGetTime();
 #else
   return (unsigned)(clock() * 1000 / CLOCKS_PER_SEC);

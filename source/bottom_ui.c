@@ -29,6 +29,9 @@
 #include "ui_classic.h"
 #include "ui_draw.h"
 #include "updater.h"
+#ifdef __vita__
+#include "vita_frontend.h"
+#endif
 #include "sm_wide.h"
 #include "states_store.h"
 #include "ui_lang.h"
@@ -54,6 +57,9 @@ UiOptions g_ui = {
   // the CPU renderer), and any frame it cannot draw goes to the CPU renderer anyway.
   // DEBUG_TOOLS builds can switch it off for the session (Debug tab, RENDERER).
   .gpu_render = true,
+#ifdef __vita__
+  .wide = true,   // a 16:9 screen
+#endif
 };
 
 // Tab order as drawn, like mzm. DEBUG exists only in DEBUG_TOOLS builds.
@@ -1659,11 +1665,18 @@ enum {
 // GAME, the whole width, is the last one.
 typedef struct { OptCell cell; bool full; } OptItem;
 static const struct { UiStr title; OptItem items[8]; int n; } kOptGroups[] = {
+#ifdef __vita__   // no HUD that hides behind the tab (the menu covers the game) and no updater yet
+  { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false }, { OPT_THEME, false }, { OPT_FPS, false } }, 4 },
+  { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true }, { OPT_MSU, true } }, 5 },
+  { kStrOptScreen, { { OPT_DISPLAY, false }, { OPT_WIDE, false }, { OPT_HUD_SPREAD, true }, { OPT_PACING, false } }, 4 },
+  { kStrOptPlay, { { OPT_CONTROLS, true }, { OPT_AUTO_BOMB, true }, { OPT_CHARGE_PULL, true }, { OPT_AUTO_RUN, true }, { OPT_HEAVY, true }, { OPT_AIR_SPIN, true }, { OPT_AUTO_SPACE, true }, { OPT_REDUX, true } }, 8 },
+#else
   { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false }, { OPT_THEME, false } }, 3 },
   { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true }, { OPT_MSU, true } }, 5 },
   { kStrOptScreen, { { OPT_DISPLAY, false }, { OPT_WIDE, false }, { OPT_HUD, true }, { OPT_FPS, false }, { OPT_PACING, false }, { OPT_HUD_SPREAD, true } }, 6 },
   { kStrOptPlay, { { OPT_CONTROLS, true }, { OPT_AUTO_BOMB, true }, { OPT_CHARGE_PULL, true }, { OPT_AUTO_RUN, true }, { OPT_HEAVY, true }, { OPT_AIR_SPIN, true }, { OPT_AUTO_SPACE, true }, { OPT_REDUX, true } }, 8 },
   { kStrOptUpdates, { { OPT_AUTO_UPDATE, false }, { OPT_CHANNEL, false }, { OPT_UPDATES, false }, { OPT_NOTES, false } }, 4 },
+#endif
   { kStrCount, { { OPT_RESET, true } }, 1 },   // a line only
 };
 enum { kOptGroupCount = sizeof(kOptGroups) / sizeof(kOptGroups[0]) };
@@ -1692,6 +1705,7 @@ static int g_opt_head_y[kOptGroupCount], g_opt_height;
 
 static void OptLayout(void) {
   int y = 2;
+  for (int i = 0; i < OPT_COUNT; i++) g_opt_cell[i] = (Rect){ kOptX, -10000, kOptHalfW, kOptRowH };   // one in no group: out of sight
   for (int g = 0; g < kOptGroupCount; g++) {
     g_opt_head_y[g] = y;
     y += kOptHeadH;
@@ -1870,6 +1884,11 @@ static void DrawOnOffCell(Surface s, OptCell c, UiStr label, bool on) {
   DrawOptCell(s, OptRect(c), Tr(label), Tr(on ? kStrOn : kStrOff), on ? COL_GOOD : COL_DIM);
 }
 
+#ifdef __vita__
+#define kPortName "SUPER METROID VITA"
+#else
+#define kPortName "SUPER METROID 3DS"
+#endif
 static void DrawOptions(Surface s) {
   OptClampScroll();   // lays the list out too
   if (UiClassic()) {
@@ -1953,7 +1972,7 @@ static void DrawOptions(Surface s) {
   const int iy = rr.y + kOptPitch + 2, cx = kOptX + kOptColW + kOptGap / 2;
   char buf[96];
   if (UiClassic()) UiFillRect(s, kOptX, iy - 2, 2 * kOptColW + kOptGap, 43, COL_BG);
-  UiDrawTextCentered(s, cx, iy, RGB(150, 175, 205), "SUPER METROID 3DS BY TINAUT1986");
+  UiDrawTextCentered(s, cx, iy, RGB(150, 175, 205), kPortName " BY TINAUT1986");
   UiDrawTextCentered(s, cx, iy + 11, RGB(90, 115, 145), "GITHUB.COM/TINAUT1986/SM-3DS");
   UiDrawTextCentered(s, cx, iy + 22, RGB(90, 115, 145), g_rom_info.version);
   snprintf(buf, sizeof(buf), "ROM %.8s%s%s", g_rom_info.rom_sha1, g_rom_info.rom_had_header ? " (HEADER)" : "",
@@ -3110,11 +3129,16 @@ static void ToolsModalTouch(int x, int y) {
 static Rect ToolsButtonRect(void) { return (Rect){ 8, 202, 304, 22 }; }
 
 static void DrawDebug(Surface s, const UiPerf *p) {
+#ifdef __vita__
+  const char *const kCpuName = "VITA 444";
+#else
+  const char *const kCpuName = p->is_new3ds ? (g_ui.new3ds_speedup ? "N3DS 804" : "N3DS 268") : "O3DS 268";
+#endif
   int y = 30;
   UiDrawTextf(s, 8, y, COL_WARN, "%s", Debug_LastMessage()); y += 12;
   UiDrawTextf(s, 8, y, FpsColor(p->game_fps), "SPEED %.1f", p->game_fps);
   UiDrawTextf(s, 104, y, FpsColor(p->fps), "SHOWN %.1f", p->fps);
-  UiDrawTextf(s, 208, y, COL_DIM, "%s", p->is_new3ds ? (g_ui.new3ds_speedup ? "N3DS 804" : "N3DS 268") : "O3DS 268");
+  UiDrawTextf(s, 208, y, COL_DIM, "%s", kCpuName);
   y += 12;
   UiDrawTextf(s, 8, y, COL_TEXT, "WORK %.1f  LOGIC+PPU %.1f MS", p->frame_ms, p->logic_ms); y += 12;
   UiDrawTextf(s, 8, y, COL_TEXT, "TOP DRAW %.1f  AUDIO %.1f MS  CORE1 %lu%%", p->draw_ms, p->audio_ms,
@@ -3782,7 +3806,45 @@ void BottomUi_TouchUp(void) {
   g_dirty = 2;
 }
 
+void BottomUi_NavTab(int dir) {
+  Tab tabs[TAB_COUNT];
+  const int n = VisibleTabs(tabs);
+  if (Updater_Prompt() != UPD_PROMPT_NONE) return;
+  for (int i = 0; i < n; i++)
+    if (tabs[i] == g_tab) {
+      SelectTab(tabs[(i + dir + n) % n]);
+      break;
+    }
+  g_dirty = 2;
+}
+
+bool BottomUi_NavBack(void) {
+  if (g_modal == MODAL_NONE) return false;
+  g_modal = MODAL_NONE;
+  g_dirty = 2;
+  return true;
+}
+
+bool BottomUi_NavSlider(int x, int y, int dir) {
+  if (g_tab != TAB_OPTIONS || g_modal != MODAL_NONE) return false;
+  for (int i = 0; i < kOptSliderCount; i++) {
+    const OptSlider *sl = &kOptSliders[i];
+    if (!UiIn(OptRect(sl->cell), x, y)) continue;
+    const int v = *sl->value + dir * sl->step;
+    if (SliderLive(sl)) *sl->value = v < 0 ? 0 : v > sl->max ? sl->max : v;
+    g_opt_info = sl->cell;
+    g_dirty = 2;
+    return true;   // saved with the other options (BottomUi_Frame, or on the way out)
+  }
+  return false;
+}
+
+void BottomUi_Refresh(void) { g_dirty = 2; }
+
 int BottomUi_HudHidden(void) {
+#ifdef __vita__
+  return 0;   // the tab is not on screen while the game runs
+#endif
   if (!g_ui.hud_auto_hide) return 0;
   return g_tab == TAB_STATUS ? 1 : g_tab == TAB_MAP ? 2 : 0;
 }
@@ -3802,6 +3864,9 @@ void BottomUi_Busy(void) {
 
 static void DrawBottom(const UiPerf *p) {
   Surface s = UiDraw_Screen(GFX_BOTTOM);
+#ifdef __vita__
+  VitaNav_Begin();
+#endif
   UiFillRect(s, 0, 0, SCREEN_W, SCREEN_H, COL_BG);
   DrawTabBar(s);
   switch (g_tab) {
@@ -3816,6 +3881,9 @@ static void DrawBottom(const UiPerf *p) {
   default: break;
   }
   g_drawing_overlay = true;
+#ifdef __vita__
+  if (g_modal != MODAL_NONE || Updater_Prompt() != UPD_PROMPT_NONE) VitaNav_Begin();   // only the window's boxes
+#endif
   switch (g_modal) {
   case MODAL_RESET: DrawResetModal(s); break;
   case MODAL_RA_DETAIL: DrawRaDetail(s); break;

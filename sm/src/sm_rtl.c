@@ -562,13 +562,13 @@ uint32 Load24(const LongPtr *src) {
   return *(uint32 *)src & 0xffffff;
 }
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 extern void __assert_func(const char *file, int line, const char *func, const char *expr);
 #endif
 
 bool UnreachableAt(const char *file, int line) {
   printf("Unreachable at %s:%d!\n", file, line);
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
   // The frontend's __assert_func leaves a note on the SD card; report the caller
   // rather than this function.
   __assert_func(file, line, "Unreachable", "0");
@@ -748,7 +748,7 @@ void RtlSaveMusicStateToRam_Locked(void) {
   }
 }
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 volatile uint64_t g_audio_prof_last[kAudioProf_Count];
 uint64_t g_audio_prof_cur[kAudioProf_Count];
 #endif
@@ -776,7 +776,7 @@ void RtlRenderAudio(int16 *audio_buffer, int samples, int channels) {
   }
 
   RtlApuUnlock();
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
   AUDIO_PROF_ADD(kAudioProf_Total, t_start);
   for (int i = 0; i < kAudioProf_Count; i++) {
     g_audio_prof_last[i] = g_audio_prof_cur[i];
@@ -825,7 +825,7 @@ void RtlReadSram(void) {
   }
 }
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 // The frontend writes it from a thread of its own (source/sram_writer.c): the SD card takes longer
 // than a frame, and the save station's animation is running.
 extern void SramWriter_Queue(const uint8 *data, size_t size);
