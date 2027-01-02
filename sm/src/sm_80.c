@@ -2409,7 +2409,7 @@ void Irq_FollowDoorTransition(void) {
 
 // 3DS port: REDUX scrolls a door transition 8 px a frame, in half the frames (P4.26; Samus's speed is
 // doubled in LoadDoorHeader). The original's 4: 64 frames across, 56 down or up.
-static int DoorScrollStep(void) { return RtlRedux() ? 8 : 4; }
+static int DoorScrollStep(void) { return RtlRedux(kRedux_FastDoors) ? 8 : 4; }
 
 uint8 DoorTransition_Right(void) {  // 0x80AE7E
   uint16 v2 = door_transition_frame_counter;

@@ -60,7 +60,7 @@ UiOptions g_ui = {
 // The values are what config.ini stores (`tab`): append only.
 typedef enum { TAB_MAP, TAB_STATUS, TAB_DEBUG, TAB_STATES, TAB_OPTIONS, TAB_ACHIEVEMENTS, TAB_COUNT } Tab;
 
-typedef enum { MODAL_NONE, MODAL_RESET, MODAL_TOOLS, MODAL_RA_DETAIL, MODAL_REPORT, MODAL_STATE, MODAL_NOTES, MODAL_ITEMS, MODAL_CONTROLS, MODAL_STATUS_HELP, MODAL_REDUX_HELP } Modal;
+typedef enum { MODAL_NONE, MODAL_RESET, MODAL_TOOLS, MODAL_RA_DETAIL, MODAL_REPORT, MODAL_STATE, MODAL_NOTES, MODAL_ITEMS, MODAL_CONTROLS, MODAL_STATUS_HELP, MODAL_REDUX } Modal;
 
 static UiRomInfo g_rom_info;
 static Tab g_tab = TAB_STATUS;
@@ -1749,7 +1749,9 @@ static Rect ControlsCellRect(void) {
   return (Rect){ r.x, r.y, r.w - kOptSpeakerW - 2, r.h };
 }
 
-// The "?" at the end of REDUX: the window with every change the option makes (MODAL_REDUX_HELP).
+static int ReduxChangesOn(void) { return kReduxChanges - __builtin_popcount(g_rtl_redux_off & ((1u << kReduxChanges) - 1)); }
+
+// The "?" at the end of REDUX: the window with a button for each change the option makes (MODAL_REDUX).
 static Rect ReduxHelpRect(void) {
   const Rect r = OptRect(OPT_REDUX);
   return (Rect){ r.x + r.w - kOptSpeakerW, r.y, kOptSpeakerW, r.h };
@@ -1905,7 +1907,11 @@ static void DrawOptions(Surface s) {
   // The jump button held in a spin jumps again with Space Jump, as in the Zero Mission port (sm_rtl.h, #73; off by default).
   DrawOnOffCell(s, OPT_AUTO_SPACE, kStrAutoSpace, g_rtl_auto_space_jump);
   // Super Metroid Redux's changes to the game itself (sm_rtl.h, g_rtl_redux, P4.26; off by default).
-  DrawOptCell(s, ReduxCellRect(), Tr(kStrRedux), Tr(g_rtl_redux ? kStrOn : kStrOff), g_rtl_redux ? COL_GOOD : COL_DIM);
+  // With some of them left out in its window, how many are in.
+  char redux[32];
+  snprintf(redux, sizeof(redux), g_rtl_redux && ReduxChangesOn() < kReduxChanges ? "%s  %d/%d" : "%s", Tr(g_rtl_redux ? kStrOn : kStrOff),
+           ReduxChangesOn(), kReduxChanges);
+  DrawOptCell(s, ReduxCellRect(), Tr(kStrRedux), redux, g_rtl_redux ? COL_GOOD : COL_DIM);
   UiDrawBoxLabel(s, ReduxHelpRect(), COL_CELL, COL_CELL_EDGE, COL_ACCENT, Pressed(ReduxHelpRect()), "?");
 
   const Rect fr = OptRect(OPT_FPS);
@@ -1972,7 +1978,7 @@ static void DrawOptions(Surface s) {
 static void OpenNotes(void);
 
 static void OpenControlsHelp(void);
-static void OpenReduxHelp(void);
+static void OpenReduxWindow(void);
 
 // OPTIONS -> CONTROLS (and config.ini): the scheme and the item boxes' lines that go with it.
 static void SetControls(bool modern) {
@@ -1990,7 +1996,7 @@ static void OptionsTap(int x, int y) {
   }
   if (UiIn(ReduxHelpRect(), x, y)) {
     g_opt_info = OPT_REDUX;
-    OpenReduxHelp();
+    OpenReduxWindow();
     return;
   }
   for (int i = 0; i < OPT_COUNT; i++) {
@@ -2378,43 +2384,82 @@ static void StatusHelpTouch(int x, int y) {
 }
 
 // ---- REDUX window ---------------------------------------------------------------
-// OPTIONS -> "?" beside REDUX: what the option changes (sm_rtl.h, P4.26), a tab for each kind, one point a change.
+// OPTIONS -> "?" beside REDUX: a button for each change the option makes (sm_rtl.h, P4.26), a tab for each kind, and under
+// them what the last one touched does. REDUX itself is the button beside the title: off, the choices stay as they are.
 
-enum { kReduxTabs = 4, kReduxMaxPoints = 6 };
-static int g_redux_help_tab;
+enum { kReduxTabs = 4, kReduxTabCells = 6 };
+typedef struct { ReduxChange change; UiStr name, info; } ReduxCell;
+static const UiStr kReduxTabNames[kReduxTabs] = { kStrRxWorld, kStrRxMoves, kStrRxSpeed, kStrRxWeapons };
+static const int kReduxTabFirst[kReduxTabs + 1] = { 0, 6, 11, 15, 19 };   // into kReduxCells
+static const ReduxCell kReduxCells[] = {
+    { kRedux_MissileDoors, kStrRxNWorld1, kStrRxWorld1 },
+    { kRedux_FastDoors, kStrRxNWorld2, kStrRxWorld2 },
+    { kRedux_Elevators, kStrRxNWorld3, kStrRxWorld3 },
+    { kRedux_Messages, kStrRxNWorld4, kStrRxWorld4 },
+    { kRedux_ItemSounds, kStrRxNWorld5, kStrRxWorld5 },
+    { kRedux_Stations, kStrRxNWorld6, kStrRxWorld6 },
+    { kRedux_AirSpin, kStrRxNMoves1, kStrRxMoves1 },
+    { kRedux_QuickMorph, kStrRxNMoves2, kStrRxMoves2 },
+    { kRedux_BombSkip, kStrRxNMoves3, kStrRxMoves3 },
+    { kRedux_SpaceJump, kStrRxNMoves4, kStrRxMoves4 },
+    { kRedux_WallJump, kStrRxNMoves5, kStrRxMoves5 },
+    { kRedux_SpeedBall, kStrRxNSpeed1, kStrRxSpeed1 },
+    { kRedux_SpeedBooster, kStrRxNSpeed2, kStrRxSpeed2 },
+    { kRedux_SparkRestart, kStrRxNSpeed3, kStrRxSpeed3 },
+    { kRedux_KeepSpeed, kStrRxNSpeed4, kStrRxSpeed4 },
+    { kRedux_Recoil, kStrRxNWeapons1, kStrRxWeapons1 },
+    { kRedux_PbReveal, kStrRxNWeapons2, kStrRxWeapons2 },
+    { kRedux_Frozen, kStrRxNWeapons3, kStrRxWeapons3 },
+    { kRedux_Xray, kStrRxNWeapons4, kStrRxWeapons4 },
+};
+_Static_assert(sizeof(kReduxCells) / sizeof(kReduxCells[0]) == kReduxChanges, "a button for every change");
+static int g_redux_tab;
+static int g_redux_info = -1;   // the button last touched (kReduxCells), -1 none yet
 static Rect ReduxTabRect(int i) { return (Rect){ 14 + i * 74, 46, 70, 16 }; }
+static Rect ReduxMasterRect(void) { return (Rect){ 216, 29, 90, 14 }; }
+static Rect ReduxChangeRect(int i) { return (Rect){ 14 + i % 2 * 147, 68 + i / 2 * 31, 145, 29 }; }   // i: in its tab
 
-static void OpenReduxHelp(void) {
-  g_redux_help_tab = 0;
-  g_modal = MODAL_REDUX_HELP;
+static void OpenReduxWindow(void) {
+  g_redux_tab = 0;
+  g_redux_info = -1;
+  g_modal = MODAL_REDUX;
 }
 
-static void DrawReduxHelpModal(Surface s) {
-  static const struct { UiStr title; UiStr points[kReduxMaxPoints]; } kTabs[kReduxTabs] = {
-    { kStrRxWorld, { kStrRxWorld1, kStrRxWorld2, kStrRxWorld3, kStrRxWorld4, kStrRxWorld5, kStrRxWorld6 } },
-    { kStrRxMoves, { kStrRxMoves1, kStrRxMoves2, kStrRxMoves3, kStrRxMoves4, kStrRxMoves5, kStrCount } },
-    { kStrRxSpeed, { kStrRxSpeed1, kStrRxSpeed2, kStrRxSpeed3, kStrCount, kStrCount, kStrCount } },
-    { kStrRxWeapons, { kStrRxWeapons1, kStrRxWeapons2, kStrRxWeapons3, kStrRxWeapons4, kStrCount, kStrCount } },
-  };
-  UiDrawWindow(s, (Rect){ 8, 26, 304, 210 }, false);
+static void DrawReduxModal(Surface s) {
+  UiDrawWindow(s, (Rect){ 8, 26, 304, 214 }, false);   // to the screen's edge: over the last line of the option's description
   UiDrawText(s, 16, 32, 1, COL_TITLE, "SUPER METROID REDUX");
+  char master[48];
+  snprintf(master, sizeof(master), "%s: %s", Tr(kStrRedux), Tr(g_rtl_redux ? kStrOn : kStrOff));
+  UiDrawBoxLabel(s, ReduxMasterRect(), COL_CELL, COL_CELL_EDGE, g_rtl_redux ? COL_GOOD : COL_WARN, Pressed(ReduxMasterRect()), master);
   for (int i = 0; i < kReduxTabs; i++) {
     const Rect t = ReduxTabRect(i);
-    const bool on = i == g_redux_help_tab;
+    const bool on = i == g_redux_tab;
     UiDrawBoxLabel(s, t, on ? COL_SEL : COL_BOX, on ? COL_SEL_EDGE : COL_BOX_EDGE,
-                   on ? COL_SEL_TEXT : COL_DIM, Pressed(t), Tr(kTabs[i].title));
+                   on ? COL_SEL_TEXT : COL_DIM, Pressed(t), Tr(kReduxTabNames[i]));
   }
-  int y = 70;
-  for (int k = 0; k < kReduxMaxPoints && kTabs[g_redux_help_tab].points[k] != kStrCount; k++) {
-    UiFillRect(s, 16, y + 2, 3, 3, COL_DIM);
-    y += DrawWrapped(s, 24, y, 47, 4, COL_TEXT, Tr(kTabs[g_redux_help_tab].points[k])) * 10 + 4;
+  for (int k = kReduxTabFirst[g_redux_tab]; k < kReduxTabFirst[g_redux_tab + 1]; k++) {
+    const bool on = !(g_rtl_redux_off >> kReduxCells[k].change & 1);
+    DrawOptCell(s, ReduxChangeRect(k - kReduxTabFirst[g_redux_tab]), Tr(kReduxCells[k].name), Tr(on ? kStrOn : kStrOff),
+                on && g_rtl_redux ? COL_GOOD : COL_DIM);
   }
+  DrawWrapped(s, 16, 166, 48, 4, COL_TEXT, Tr(g_redux_info < 0 ? kStrOptInfoNone : kReduxCells[g_redux_info].info));
   UiDrawBoxLabel(s, StatusHelpCloseRect(), COL_BOX, COL_BOX_EDGE, COL_TEXT, Pressed(StatusHelpCloseRect()), Tr(kStrClose));
 }
 
-static void ReduxHelpTouch(int x, int y) {
+static void ReduxModalTouch(int x, int y) {
   for (int i = 0; i < kReduxTabs; i++)
-    if (UiIn(ReduxTabRect(i), x, y)) g_redux_help_tab = i;
+    if (UiIn(ReduxTabRect(i), x, y)) {
+      g_redux_tab = i;
+      g_redux_info = -1;
+      return;
+    }
+  for (int k = kReduxTabFirst[g_redux_tab]; k < kReduxTabFirst[g_redux_tab + 1]; k++)
+    if (UiIn(ReduxChangeRect(k - kReduxTabFirst[g_redux_tab]), x, y)) {
+      g_rtl_redux_off ^= 1u << kReduxCells[k].change;
+      g_redux_info = k;
+      return;
+    }
+  if (UiIn(ReduxMasterRect(), x, y)) g_rtl_redux = !g_rtl_redux;
   if (UiIn(StatusHelpCloseRect(), x, y)) g_modal = MODAL_NONE;
 }
 
@@ -3466,7 +3511,7 @@ static void DrawUnlockNotice(Surface s) {
 
 typedef struct {
   int tab, pacing, audio, fps_overlay, pixel_perfect, wide, language, map_zoom, auto_update, update_beta, hud_hide, spoilers,
-      controls, missile, auto_bomb, charge_pull, auto_run, hud_spread, heavy, air_spin, auto_space, redux, volume, music_volume, sfx_volume, msu, theme;
+      controls, missile, auto_bomb, charge_pull, auto_run, hud_spread, heavy, air_spin, auto_space, redux, redux_off, volume, music_volume, sfx_volume, msu, theme;
   unsigned mapping;   // ModernControls_MappingKey
   unsigned classic[kClassicButtons];   // the original scheme's buttons (GameSettings_Buttons), all 0 while there is no setting
   int icon_cancel, moon_walk;          // the game's special settings (GameSettings_*), 0 while there is no setting
@@ -3477,7 +3522,7 @@ typedef struct {
 static SavedOptions CurrentOptions(void) {
   SavedOptions o = { g_tab, g_ui.pacing, g_ui.audio_on, g_ui.fps_overlay,
                      g_ui.pixel_perfect, g_ui.wide, g_ui_lang, g_map_zoom, g_ui.auto_update, g_ui.update_beta, g_ui.hud_auto_hide,
-                     g_show_spoilers, ModernControls_On(), ModernControls_Missile(), AutoBomb_On(), g_rtl_charge_pull, AutoRun_On(), g_ui.hud_spread, g_rtl_heavy_physics, g_rtl_air_spin, g_rtl_auto_space_jump, g_rtl_redux,
+                     g_show_spoilers, ModernControls_On(), ModernControls_Missile(), AutoBomb_On(), g_rtl_charge_pull, AutoRun_On(), g_ui.hud_spread, g_rtl_heavy_physics, g_rtl_air_spin, g_rtl_auto_space_jump, g_rtl_redux, (int)g_rtl_redux_off,
                      g_ui.volume, g_ui.music_volume, g_ui.sfx_volume, MsuMusic_On(), g_ui_theme, ModernControls_MappingKey(),
                      { 0 }, 0, 0, g_debug_log, g_debug_log_direct, g_debug_ftp };
   if (GameSettings_Have()) {
@@ -3498,11 +3543,11 @@ static void SaveConfig(void) {
   g_saved_options = o;
   fprintf(f, "# Super Metroid 3DS options (written by the bottom screen)\n");
   fprintf(f, "tab=%d\npacing=%d\naudio=%d\nfps_overlay=%d\npixel_perfect=%d\nwide=%d\n"
-          "language=%s\nmap_zoom=%d\nauto_update=%d\nupdate_beta=%d\nhud_auto_hide=%d\nspoilers=%d\ncontrols=%s\nmodern_missile=%d\nauto_bomb_jump=%d\ncharge_pull=%d\nauto_run=%d\nhud_spread=%d\nheavy_physics=%d\nair_spin=%d\nauto_space_jump=%d\nredux=%d\n"
+          "language=%s\nmap_zoom=%d\nauto_update=%d\nupdate_beta=%d\nhud_auto_hide=%d\nspoilers=%d\ncontrols=%s\nmodern_missile=%d\nauto_bomb_jump=%d\ncharge_pull=%d\nauto_run=%d\nhud_spread=%d\nheavy_physics=%d\nair_spin=%d\nauto_space_jump=%d\nredux=%d\nredux_off=%d\n"
           "volume=%d\nmusic_volume=%d\nsfx_volume=%d\nmsu_music=%d\ntheme=%s\n",
           o.tab, o.pacing, o.audio, o.fps_overlay, o.pixel_perfect, o.wide,
           UiLang_Code(o.language), o.map_zoom, o.auto_update, o.update_beta, o.hud_hide, o.spoilers,
-          o.controls ? "modern" : "classic", o.missile, o.auto_bomb, o.charge_pull, o.auto_run, o.hud_spread, o.heavy, o.air_spin, o.auto_space, o.redux,
+          o.controls ? "modern" : "classic", o.missile, o.auto_bomb, o.charge_pull, o.auto_run, o.hud_spread, o.heavy, o.air_spin, o.auto_space, o.redux, o.redux_off,
           o.volume, o.music_volume, o.sfx_volume, o.msu, o.theme == kThemeClassic ? "classic" : "modern");
   // The modern buttons: each action's face button, and the action each weapon rides on (R + that button)
   // or its trigger (ZL, ZR).
@@ -3623,6 +3668,7 @@ static void LoadConfig(void) {
     else if (!strcmp(key, "air_spin")) g_rtl_air_spin = v != 0;
     else if (!strcmp(key, "auto_space_jump")) g_rtl_auto_space_jump = v != 0;
     else if (!strcmp(key, "redux")) g_rtl_redux = v != 0;
+    else if (!strcmp(key, "redux_off")) g_rtl_redux_off = (uint32)v & ((1u << kReduxChanges) - 1);   // a bit for each change left out
     else if (!strcmp(key, "map_zoom") && v >= 0 && v < MAP_ZOOMS) g_map_zoom = v;
 #if DEBUG_TOOLS
     else if (!strcmp(key, "debug_log")) g_debug_log = v != 0;
@@ -3678,7 +3724,7 @@ static void TouchDownImpl(int x, int y) {
   case MODAL_ITEMS: ItemsModalTouch(x, y); return;
   case MODAL_CONTROLS: ControlsModalTouch(x, y); return;
   case MODAL_STATUS_HELP: StatusHelpTouch(x, y); return;
-  case MODAL_REDUX_HELP: ReduxHelpTouch(x, y); return;
+  case MODAL_REDUX: ReduxModalTouch(x, y); return;
 #if DEBUG_TOOLS
   case MODAL_TOOLS: ToolsModalTouch(x, y); return;
 #endif
@@ -3778,7 +3824,7 @@ static void DrawBottom(const UiPerf *p) {
   case MODAL_ITEMS: DrawItemsModal(s); break;
   case MODAL_CONTROLS: DrawControlsModal(s); break;
   case MODAL_STATUS_HELP: DrawStatusHelpModal(s); break;
-  case MODAL_REDUX_HELP: DrawReduxHelpModal(s); break;
+  case MODAL_REDUX: DrawReduxModal(s); break;
 #if DEBUG_TOOLS
   case MODAL_TOOLS: DrawToolsModal(s); break;
   case MODAL_REPORT: DrawReportModal(s); break;
@@ -3803,7 +3849,7 @@ static void DrawBottom(const UiPerf *p) {
 // timeout)? Those are redrawn every REFRESH_FRAMES; the others only when an event marks them.
 static bool UiIsLive(void) {
   switch (g_modal) {
-  case MODAL_NONE: case MODAL_RESET: case MODAL_RA_DETAIL: case MODAL_NOTES: case MODAL_ITEMS: case MODAL_CONTROLS: case MODAL_STATUS_HELP: case MODAL_REDUX_HELP: break;
+  case MODAL_NONE: case MODAL_RESET: case MODAL_RA_DETAIL: case MODAL_NOTES: case MODAL_ITEMS: case MODAL_CONTROLS: case MODAL_STATUS_HELP: case MODAL_REDUX: break;
 #if DEBUG_TOOLS
   // The tools window covers the tab: only the scene recorder's frame count moves by itself (the rest changes on a tap).
   case MODAL_TOOLS: return SceneRec_Active() || FtpServer_Running();

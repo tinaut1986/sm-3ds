@@ -364,7 +364,7 @@ static Func_AnimDelay *const kAnimDelayFuncs[16] = {  // 0x9082DC
 
 // 3DS port: REDUX's movement type for running: the low nibble, so the spring ball on the ground (0x11) runs too (SPEED
 // BALL, P4.26).
-static uint8 RunMovementType(void) { return RtlRedux() ? samus_movement_type & 0xF : samus_movement_type; }
+static uint8 RunMovementType(void) { return RtlRedux(kRedux_SpeedBall) ? samus_movement_type & 0xF : samus_movement_type; }
 
 static uint8 Samus_HandleSpeedBoosterAnimDelay(const uint8 *jp) {  // 0x90852C
   if (!samus_has_momentum_flag || (button_config_run_b & joypad1_lastkeys) == 0 || RunMovementType() != 1)
@@ -378,7 +378,7 @@ static uint8 Samus_HandleSpeedBoosterAnimDelay(const uint8 *jp) {  // 0x90852C
     return jp[0];
   uint16 v2 = speed_boost_counter;
   if ((speed_boost_counter & 0x400) == 0) {
-    v2 = speed_boost_counter + (RtlRedux() ? 512 : 256);   // 3DS port: REDUX charges the speed booster twice as fast
+    v2 = speed_boost_counter + (RtlRedux(kRedux_SpeedBooster) ? 512 : 256);   // 3DS port: REDUX charges the speed booster twice as fast
     speed_boost_counter = v2;
     if ((v2 & 0x400) != 0) {
       // The original code forgets to preserve A here.
@@ -1038,7 +1038,7 @@ void Samus_JumpingMovement(void) {  // 0x908FB3
     samus_y_dir = 2;
   }
   Pair_Bool_Amt pair = Samus_CalcBaseSpeed_NoDecel_X(Samus_DetermineSpeedTableEntryPtr_X());
-  if (samus_movement_type == 20 && !RtlRedux()) {   // 3DS port: REDUX, a wall jump drifts only with the pad held (P4.26)
+  if (samus_movement_type == 20 && !RtlRedux(kRedux_WallJump)) {   // 3DS port: REDUX, a wall jump drifts only with the pad held (P4.26)
     if (!samus_x_accel_mode)
       samus_x_accel_mode = 2;
     goto LABEL_17;
@@ -1056,7 +1056,7 @@ LABEL_18:
 }
 
 void Samus_SpinJumpMovement(void) {  // 0x909040
-  const uint16 g_word_909E9F = RtlRedux() ? 10 : 8;   // 3DS port: REDUX finds the wall for a wall jump 2 px further (P4.26)
+  const uint16 g_word_909E9F = RtlRedux(kRedux_WallJump) ? 10 : 8;   // 3DS port: REDUX finds the wall for a wall jump 2 px further (P4.26)
 
   Samus_HandleExtraRunspeedX();
   if (samus_y_dir == 1 && ((button_config_jump_a & joypad1_lastkeys) == 0 || (samus_y_speed & 0x8000) != 0)) {
@@ -1954,7 +1954,7 @@ void Samus_MovementHandler_Normal(void) {
 static bool ReduxKeepsSpeed(void) {
   static const uint8 kPoses[] = { 0x13, 0x14, 0x19, 0x1A, 0x1B, 0x1C, 0x27, 0x28, 0x29, 0x2A, 0x3D, 0x3E, 0x51, 0x52, 0x67, 0x68,
                                   0x81, 0x82, 0x83, 0x84 };
-  if (!RtlRedux()) return false;
+  if (!RtlRedux(kRedux_KeepSpeed)) return false;
   for (size_t i = 0; i < sizeof(kPoses); i++)
     if ((uint8)samus_last_different_pose == kPoses[i]) return true;
   return false;
@@ -2008,7 +2008,7 @@ void Samus_Movement_02_NormalJumping(void) {  // 0x90A42E
 void Samus_Movement_03_SpinJumping(void) {  // 0x90A436
   // 3DS port: REDUX's Space Jump window, 1.00 to 8.00 px a frame of fall in air and water (Space Jump no longer stops
   // after a long fall), and no liquid check: in water or lava Samus spins and space jumps as in air (P4.26).
-  const bool redux = RtlRedux();
+  const bool redux = RtlRedux(kRedux_SpaceJump);
   const uint16 kSamusPhys_JumpMinYVelAir = redux ? 0x100 : 0x280;
   const uint16 kSamusPhys_JumpMaxYVelAir = redux ? 0x800 : 0x500;
   const uint16 kSamusPhys_JumpMinYVelWater = redux ? 0x100 : 0x80;
@@ -3968,7 +3968,7 @@ LABEL_10:;
     uint16 r18 = swap16(hud_item_index);
     projectile_type[v1] |= r18 | 0x8000;
     // 3DS port: REDUX, a super missile fired down in the air pushes Samus up (SUPER MISSILE RECOIL, P4.26).
-    if (RtlRedux() && projectile_type[v1] == 0x8200 && samus_y_dir && (projectile_dir[v1] == 4 || projectile_dir[v1] == 5))
+    if (RtlRedux(kRedux_Recoil) && projectile_type[v1] == 0x8200 && samus_y_dir && (projectile_dir[v1] == 4 || projectile_dir[v1] == 5))
       samus_y_dir = 1, samus_y_speed = 3;
     uint16 v4 = 2 * (v3 & 0xF);
     if (!cinematic_function)

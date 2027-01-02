@@ -378,7 +378,7 @@ static void LeanDoor(void) {
   }
   const bool across = !(door_direction & 2);
   // REDUX scrolls 8 px a frame, in half the frames (sm_80.c, DoorScrollStep).
-  const int step = RtlRedux() ? 8 : 4;
+  const int step = RtlRedux(kRedux_FastDoors) ? 8 : 4;
   const int frames = across ? 256 / step : 224 / step + 1, n = door_transition_frame_counter;
   if (n == 0 || n < g_door_last_count) g_door_scrolling = true;
   g_door_last_count = n;

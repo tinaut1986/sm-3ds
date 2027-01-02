@@ -3337,7 +3337,7 @@ void QueueSamusMovementSfx(void) {  // 0x82BE2F
 
 
 uint8 AdvancePaletteFadeForAllPalettes_0xc(void) {  // 0x82D961
-  palette_change_denom = RtlRedux() ? 6 : 12;   // 3DS port: REDUX, a door's fades twice as fast (P4.26)
+  palette_change_denom = RtlRedux(kRedux_FastDoors) ? 6 : 12;   // 3DS port: REDUX, a door's fades twice as fast (P4.26)
   return AdvancePaletteFadeForAllPalettes();
 }
 
@@ -3645,7 +3645,7 @@ void LoadDoorHeader(void) {  // 0x82DE12
     else
       samus_distance_from_door = 200;
   }
-  uint32 t = samus_distance_from_door << (RtlRedux() ? 9 : 8);   // 3DS port: REDUX, a transition in half the frames
+  uint32 t = samus_distance_from_door << (RtlRedux(kRedux_FastDoors) ? 9 : 8);   // 3DS port: REDUX, a transition in half the frames
   samus_door_transition_subspeed = t & 0xffff;
   samus_door_transition_speed = t >> 16;
 }
@@ -3916,7 +3916,7 @@ CoroutineRet DoorTransitionFunction_WaitForSoundsToFinish(void) {  // 0x82E29E
   EnemyMain();
   DrawSamusEnemiesAndProjectiles();
   EnsureSamusDrawnEachFrame();
-  if (RtlRedux()) DropQueuedHeatSounds();
+  if (RtlRedux(kRedux_FastDoors)) DropQueuedHeatSounds();
   if (((sfx_writepos[0] - sfx_readpos[0]) & 0xF) == 0
       && ((sfx_writepos[1] - sfx_readpos[1]) & 0xF) == 0
       && ((sfx_writepos[2] - sfx_readpos[2]) & 0xF) == 0) {

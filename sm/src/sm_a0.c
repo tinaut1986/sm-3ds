@@ -2057,7 +2057,7 @@ void SamusProjectileInteractionHandler(void) {  // 0xA09785
         return;
       }
       // 3DS port: REDUX, down held: no bomb jump (BOMB SKIP, P4.26).
-      if (projectile_variables[pidx] == 8 && !(RtlRedux() && (joypad1_lastkeys & button_config_down))) {
+      if (projectile_variables[pidx] == 8 && !(RtlRedux(kRedux_BombSkip) && (joypad1_lastkeys & button_config_down))) {
         bomb_jump_dir = (samus_x_pos == projectile_x_pos[pidx]) ? 2 :
             (int16)(samus_x_pos - projectile_x_pos[pidx]) < 0 ? 1 : 3;
       }
@@ -2896,7 +2896,7 @@ CheckEnemyColl_Result Samus_CheckSolidEnemyColl(int32 amt) {  // 0xA0A8F0
       if (v12 || v15 < *(v10 + 5)) {
         // REDUX (P4.26): Screw Attack, a shinespark or the speed booster go through a frozen enemy and thaw it (not a
         // platform enemy, not when landing on it); the enemy's own collision then applies.
-        if (RtlRedux() && samus_contact_damage_index && samus_contact_damage_index < 4 && samus_collision_direction != 3 &&
+        if (RtlRedux(kRedux_Frozen) && samus_contact_damage_index && samus_contact_damage_index < 4 && samus_collision_direction != 3 &&
             !(ED->properties & 0x8000)) {
           ED->frozen_timer = 0;
           continue;

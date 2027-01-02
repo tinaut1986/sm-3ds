@@ -274,10 +274,20 @@ bool RtlHeavyPhysics(void);
 // found 2 px further, super missile recoil, SPARK RESTART, the speed booster charged twice as fast and kept through a spin's
 // turn, the fall's speed and the run's on landing; and a power bomb reveals a super missile block, Screw Attack (shinespark,
 // speed booster) goes through a frozen enemy and thaws it, the X-ray opens at once, wider (26) and turns twice as fast. Heavy physics stay their own option (in Redux too).
-// RtlRedux: on, and not in a title screen demo. RtlRedux_SyncRom: puts Redux's ROM data in or takes it out
-// as RtlRedux changes, once a frame (RtlRunFrame).
+// Each change has its own switch (the "?" beside REDUX): g_rtl_redux_off has a bit for each one left out, so 0 is all of
+// them. The numbers go to config.ini (redux_off): new ones at the end.
+// RtlRedux: REDUX on with that change, and not in a title screen demo. RtlRedux_SyncRom: puts Redux's ROM data in or
+// takes it out as RtlRedux changes, once a frame (RtlRunFrame).
+typedef enum {
+  kRedux_MissileDoors, kRedux_FastDoors, kRedux_Elevators, kRedux_Messages, kRedux_ItemSounds, kRedux_Stations,
+  kRedux_AirSpin, kRedux_QuickMorph, kRedux_BombSkip, kRedux_SpaceJump, kRedux_WallJump,
+  kRedux_SpeedBall, kRedux_SpeedBooster, kRedux_SparkRestart, kRedux_KeepSpeed,
+  kRedux_Recoil, kRedux_PbReveal, kRedux_Frozen, kRedux_Xray,
+  kReduxChanges
+} ReduxChange;
 extern bool g_rtl_redux;
-bool RtlRedux(void);
+extern uint32 g_rtl_redux_off;
+bool RtlRedux(ReduxChange change);
 void RtlRedux_SyncRom(void);
 // REDUX in the item lists: plays the sound of an expansion instead of its fanfare (true: the fanfare is not
 // queued); RtlRedux_TakeExpansionSound: true once after it, the room's music then not restarted.

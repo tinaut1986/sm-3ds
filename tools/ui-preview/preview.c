@@ -158,7 +158,7 @@ static bool ClassicShots(void) {
     Tap(260, 220);
     OptEnd();
     CSHOT("options, the end");
-    Tap(kOptReduxHelpX, kOptChargeEndY + kEndDy);
+    Tap(kOptReduxHelpX, kOptChargeEndY + 4);   // the part of it under the list's top edge
     CSHOT("redux window");
     Tap(160, 222);
     Tap(160, kOptResetY + kEndDy);
@@ -456,15 +456,27 @@ int main(int argc, char **argv) {
   OptEnd();
   Tap(kOptChargeX, kOptChargeEndY);  // REDUX, the PLAY group's last cell now: ON
   Shot("options, the end: redux on, its description");
-  Tap(kOptChargeX, kOptChargeEndY);  // and back
-  Tap(kOptReduxHelpX, kOptChargeEndY);   // "?" beside REDUX: the window, each tab
+  Tap(kOptReduxHelpX, kOptChargeEndY);   // "?" beside REDUX: the window, each tab, and a change left out in each
   for (int t = 0; t < 4; t++) {
     char what[48];
     Tap(14 + t * 74 + 35, 46 + 8);
     snprintf(what, sizeof(what), "redux window, tab %d, English", t + 1);
     Shot(what);
+    Tap(60, 80);
+    snprintf(what, sizeof(what), "redux window, tab %d, its first change left out", t + 1);
+    Shot(what);
   }
+  if (g_rtl_redux_off != (1u << kRedux_MissileDoors | 1u << kRedux_AirSpin | 1u << kRedux_SpeedBall | 1u << kRedux_Recoil)) {
+    fprintf(stderr, "redux window: %X left out\n", (unsigned)g_rtl_redux_off);
+    return 1;
+  }
+  Tap(260, 36);                      // REDUX itself: off, the choices stay
+  Shot("redux window, REDUX off");
+  Tap(260, 36);
   Tap(160, 222);                     // CLOSE
+  Shot("options, the end: redux on with 15 of 19");
+  Tap(kOptChargeX, kOptChargeEndY);  // and back
+  g_rtl_redux_off = 0;
   OptScreen();
   Tap(kOptAutoBombX, kOptPlayY);
   Tap(kOptHelpX, kOptPlayY);         // "?" beside CONTROLS: the window
@@ -567,6 +579,7 @@ int main(int argc, char **argv) {
     Tap(kOptReduxHelpX, kOptChargeEndY);   // "?" beside REDUX: the window, each tab
     for (int t = 0; t < 4; t++) {
       Tap(14 + t * 74 + 35, 46 + 8);
+      Tap(60 + t % 2 * 147, 111), Tap(60 + t % 2 * 147, 111);   // a change, out and in again: its description
       snprintf(what, sizeof(what), "redux window, tab %d, %s", t + 1, UiLang_Name(g_ui_lang));
       Shot(what);
     }

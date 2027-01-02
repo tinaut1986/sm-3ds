@@ -517,7 +517,7 @@ static uint8 BlockColl_Vert_Slope_NonSquare(CollInfo *ci, uint16 k) {  // 0x9486
 // 3DS port: REDUX's SPARK RESTART (P4.26): a horizontal shinespark that a slope lifts, with its direction held, turns into
 // a run at full speed with the speed booster on, as in Redux.
 static void ReduxSparkRestart(void) {
-  if (!RtlRedux() || (samus_pose != 0xC9 && samus_pose != 0xCA))
+  if (!RtlRedux(kRedux_SparkRestart) || (samus_pose != 0xC9 && samus_pose != 0xCA))
     return;
   const bool right = samus_pose == 0xC9;
   if (!(joypad1_lastkeys & (right ? button_config_right : button_config_left)))
