@@ -19,6 +19,10 @@ files themselves, so the console can be pointed at this machine instead of GitHu
   # is the served build's own, not the fake tag.
   tools/update-mock-server.py --3dsx output/SuperMetroid3DSPort.3dsx --tag v9.9.9
 
+  # the PS Vita: --vpk, and the line goes in ux0:data/supermetroid/update_url.txt. Accepting installs the VPK over the
+  # game: serve one whose version is the tag's (make VERSION=v9.9.9), or it would offer itself again.
+  tools/update-mock-server.py --vpk sm-vita.vpk --tag v9.9.9
+
 Add --beta-tag v9.9.10 to also publish a newer prerelease and exercise the
 "releases + betas" channel. Every release carries a release body with a
 "what's new" block between the same markers the real workflow writes, so the
@@ -114,18 +118,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cia", help="CIA to serve for every release")
     ap.add_argument("--3dsx", dest="hb", help="3dsx to serve for every release (the Homebrew Launcher build)")
+    ap.add_argument("--vpk", help="VPK to serve for every release (the PS Vita build)")
     ap.add_argument("--tag", default="v9.9.9", help="stable release tag to publish")
     ap.add_argument("--beta-tag", help="also publish this tag as a prerelease (listed first)")
     ap.add_argument("--notes-file", help="text for the notes block of every release (default: a sample)")
     ap.add_argument("--port", type=int, default=8000)
     args = ap.parse_args()
-    if not args.cia and not args.hb:
-        ap.error("give --cia, --3dsx or both")
+    if not args.cia and not args.hb and not args.vpk:
+        ap.error("give --cia, --3dsx or --vpk")
     files = {}
     if args.cia:
         files["sm-3ds.cia"] = args.cia
     if args.hb:
         files["sm-3ds.3dsx"] = args.hb
+    if args.vpk:
+        files["sm-vita.vpk"] = args.vpk
 
     notes = SAMPLE_NOTES
     if args.notes_file:
@@ -138,7 +145,7 @@ def main():
     releases.append((args.tag, False))
 
     print(f"Serving {', '.join(files.values())} as {[t for t, _ in releases]}")
-    print(f"Set on the 3DS:  update_url={base}/releases.json")
+    print(f"update_url.txt on the console:  {base}/releases.json")
     ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(base, files, releases, notes)).serve_forever()
 
 

@@ -54,6 +54,11 @@
 #include "ftp_server.h"
 #include "msu_music.h"
 #include "scene_art.h"
+#ifdef __vita__
+#include "vita_frontend.h"
+#include "update_install.h"
+#include "vita_support.h"
+#endif
 #if DEBUG_TOOLS
 #include "debug_link.h"
 #include "door_test.h"
@@ -127,6 +132,11 @@ void RtlDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
 // the high byte down, so one shift does the conversion.
 // `clear_sides`: the screen has something outside this layout (a WIDE frame from the GPU).
 static void DrawPpuFrame(bool pixel_perfect, bool clear_sides) {
+#ifdef __vita__
+    (void)clear_sides;
+    VitaGpu_SoftPicture((const uint32_t *)g_pixels, pixel_perfect);
+    return;
+#endif
     enum { SRC_W = 256, SRC_H = 224, FB_W = 400, FB_H = 240, SCALED_W = 274 };
     static uint16_t xmap[2][SCALED_W];
     static const uint32_t *rows[2][FB_H];   // source row for each destination row
@@ -248,8 +258,20 @@ static bool GameplayView(void) {
   }
 }
 
+#ifdef __vita__
+// PIXEL PERFECT X1, a view of 960x544 (the title, the menus and the SNES's own view stay at X2).
+static bool PixelX1(void) { return g_ui.pixel_perfect == kDisplayPixelX1 && g_ui.wide && GameplayView(); }
+#endif
+
 static int WideMargin(void) {
   if (!g_ui.wide || !(GameplayView() || SmWide_TitleMode7() || SmWide_MenuView() || SmWide_GameOverView())) return 0;
+#ifdef __vita__
+  // 960x544: SCALED is 224 rows at x2.43, which leaves 70 columns each side; PIXEL PERFECT is x2, 480 columns. The
+  // title and the menus have a picture for 72 each side (the generated art, the stars); dying and the game over screen have
+  // a plain backdrop, which goes all the way.
+  if ((GameplayView() || SmWide_GameOverView()) && g_ui.pixel_perfect) return PixelX1() ? 352 : 112;
+  return g_ui.pixel_perfect ? 72 : 70;
+#endif
   return g_ui.pixel_perfect ? 72 : 60;
 }
 
@@ -273,7 +295,7 @@ static void GpuCheck(void) {
     BottomUi_Toast("GPU check: no GPU frame");
     return;
   }
-  int differ = 0, far = 0;
+  int differ = 0, far = 0, x0 = 256, y0 = 224, x1 = -1, y1 = -1;
   for (int i = 0; i < 256 * 224; i++) {
     int d = 0;
     for (int c = 0; c < 3; c++) {
@@ -282,7 +304,28 @@ static void GpuCheck(void) {
     }
     differ += d > 0;
     far += d > 8;
+    if (d > 0) {
+      const int x = i & 255, y = i >> 8;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
   }
+#if DEBUG_TOOLS
+  if (DebugLink_Checking()) {
+    char line[120];
+    snprintf(line, sizeof(line), "differ=%d over8=%d box=%d,%d-%d,%d state=%02X room=%04X", differ, far, x0, y0, x1, y1,
+             (unsigned)game_state, (unsigned)room_ptr);
+    if (differ && DebugLink_CheckDump()) {
+      const int set = Debug_DumpScreen(g_pixels);
+      if (set >= 0) Debug_DumpExtraImage(set, "gpu", gpu_px);
+      snprintf(line + strlen(line), sizeof(line) - strlen(line), " set=%04d", set);
+    }
+    DebugLink_CheckDone(line);
+    return;
+  }
+#endif
   BottomUi_Busy();
   const int slot = Debug_DumpScreen(g_pixels);
   if (slot >= 0) Debug_DumpExtraImage(slot, "gpu", gpu_px);
@@ -314,11 +357,13 @@ static void LogStateTiming(const char *what, int slot, bool ok, const char *stat
 
 // gfxFlushBuffers without GSP (see FlushCache in gpu_ppu_3ds.c: the GSP request waits for core 1), and only
 // for the screens about to be swapped.
+#ifndef __vita__
 static void FlushScreen(gfxScreen_t screen, gfx3dSide_t side) {
   u16 w, h;
   u8 *fb = gfxGetFramebuffer(screen, side, &w, &h);
   svcFlushProcessDataCache(CUR_PROCESS_HANDLE, (u32)fb, (u32)w * h * gspGetBytesPerPixel(gfxGetScreenFormat(screen)));
 }
+#endif
 
 // Scene recorder: one shown frame, with what the game was doing.
 static void RecordTop(const uint32_t *top, uint32_t frame, u64 t_logic, u64 t_draw) {
@@ -642,6 +687,23 @@ enum {
 
 // The ROM is missing or wrong: say so on screen and wait for START.
 static void ShowRomError(const RomInfo *info) {
+#ifdef __vita__
+  static char text[8][80];
+  const char *lines[8];
+  int n = 0;
+  snprintf(text[n++], sizeof(text[0]), "Super Metroid %s", APP_VERSION_LABEL);
+  snprintf(text[n++], sizeof(text[0]), "%s", RomLoader_StatusText(info->status));
+  snprintf(text[n++], sizeof(text[0]), "Put your ROM in %s/", ROM_DATA_DIR);
+  snprintf(text[n++], sizeof(text[0]), "Needed: Super Metroid (Japan, USA), .smc or .sfc");
+  snprintf(text[n++], sizeof(text[0]), "sha1: %s", kRomExpectedSha1);
+  if (info->status == ROM_BAD_HASH) {
+    snprintf(text[n++], sizeof(text[0]), "Found: %.48s", info->name);
+    snprintf(text[n++], sizeof(text[0]), "sha1: %s", info->sha1);
+  }
+  snprintf(text[n++], sizeof(text[0]), "START: exit");
+  for (int i = 0; i < n; i++) lines[i] = text[i];
+  VitaFront_MessageScreen(lines, n);
+#else
   gfxInitDefault();
   consoleInit(GFX_TOP, NULL);
   printf("Super Metroid 3DS %s\n\n", APP_VERSION_LABEL);
@@ -661,6 +723,7 @@ static void ShowRomError(const RomInfo *info) {
     gspWaitForVBlank();
   }
   gfxExit();
+#endif
 }
 
 static const char *g_dspfirm_note = "not checked";   // for the debug log (Debug_Init comes later)
@@ -738,6 +801,10 @@ static void LogPeriodic(const UiPerf *p) {
 int main(int argc, char** argv) {
   // Use default config - no config file on 3DS
   ParseConfigFile(NULL);
+#ifdef __vita__
+  Vita_Init();
+  VitaFront_Init();
+#endif
 
   g_ppu_render_flags = kPpuRenderFlags_Height240 
                      | kPpuRenderFlags_NewRenderer
@@ -779,6 +846,9 @@ int main(int argc, char** argv) {
   // Pre-release builds (the ones with the debug tools) follow the betas, the others the releases.
   Updater_Init(g_ui.auto_update, g_ui.update_beta);
   GameText_Init();
+#ifdef __vita__
+  GameText_SetPadSymbols(true);
+#endif
 
   g_dspfirm_note = DspFirmUi_Ensure();   // before the audio starts: the sound needs the firmware
 
@@ -940,7 +1010,12 @@ int main(int argc, char** argv) {
 
     // The intro's skip choice holds the game (intro_skip.h): no frame runs and the sound stops.
     const bool intro_hold = IntroSkip_Frame(g_input1_state);
-    bool want_audio = g_ui.audio_on && !g_ui.paused && !intro_hold;
+#ifdef __vita__
+    const bool menu_hold = VitaFront_MenuOpen();   // the menu is over the game, which waits
+#else
+    const bool menu_hold = false;
+#endif
+    bool want_audio = g_ui.audio_on && !g_ui.paused && !intro_hold && !menu_hold;
     if (want_audio != audio_running) {
       audio_running = want_audio;
       g_audio_paused = !audio_running;
@@ -1005,7 +1080,9 @@ int main(int argc, char** argv) {
     DebugPerfExtra px;   // what the perf recorder writes for this frame
     memset(&px, 0, sizeof(px));
     bool presented = false, gpu_presented = false;
-    if (!g_ui.paused && !intro_hold) {
+    // A dump or a check asked for in the menu needs its frame: that one runs.
+    const bool hold = menu_hold && !(g_ui.req_dump || g_ui.req_gpu_check || g_ui.req_frame_dump);
+    if (!g_ui.paused && !intro_hold && !hold) {
       // PPU drawing happens inside RtlRunFrame, so decide before running it.
       bool turbo_skip = (g_turbo ^ (is_replay & g_replay_turbo)) && (frameCtr & 0xf) != 0;
       // FRAMES: AUTO and LOCK 30 skip the drawing of a late frame, LOCK 30 also draws one frame in two.
@@ -1034,12 +1111,18 @@ int main(int argc, char** argv) {
       const int edge = wide ? 0 : StereoEdge();
       const int margin = wide ? wide : edge;
       // PIXEL PERFECT also has 8 rows above and 8 below the 224 (SCALED fills the height).
-      const int extra = wide && g_ui.pixel_perfect ? 8 : 0;
+      int extra = wide && g_ui.pixel_perfect ? 8 : 0;
+#ifdef __vita__   // the rest of the screen's 272 rows (X2) or 544 (X1)
+      if (extra && (GameplayView() || SmWide_GameOverView())) extra = PixelX1() ? 160 : 24;
+#endif
 
       g_gpu_ppu_obj_x = margin ? g_rtl_oam_shown_x : NULL;
       g_gpu_ppu_obj_y = margin ? g_rtl_oam_shown_y : NULL;
       g_gpu_ppu_obj_hud = margin ? g_rtl_oam_shown_hud : NULL;
       SmWide_SetView(margin, extra, extra, wide > 0);
+#ifdef __vita__
+      SmWide_SetTextApart(wide == 352);
+#endif
 
       u64 t0 = svcGetSystemTick();
       GameSettings_Sync(false);   // before the buttons are translated with the game's assignments
@@ -1093,7 +1176,22 @@ int main(int argc, char** argv) {
         // OPTIONS -> HUD SPREAD (#63): the status part to the left corner, the minimap to the right one,
         // both by the same share of the room there is: the margin each side, the extra rows above.
         const int spread = wide && SmWide_Gameplay() ? g_ui.hud_spread : 0;
+#ifdef __vita__
+        // X1: the HUD stays at X2, drawn on its own over the picture where that view would have it.
+        const bool x1 = wide == 352;
+        VitaGpu_SetX1(x1, 112 - hud_x, 24 - hud_y);
+        GpuPpu_SetHudSpread((x1 ? 112 : wide) * spread / 100, (x1 ? 24 : rows_top + hud_y) * spread / 100);
+        int text_words;
+        const uint16_t *text = SmWide_Text(&text_words);
+        GpuPpu_SetText(x1 ? text : NULL, text_words);
+        for (int i = 0; i < 2; i++)
+          GpuPpu_SetBigMap(i, wide ? SmWide_BigMap(i) : NULL, SmWide_BigMapAt(i, false), SmWide_BigMapAt(i, true));
+        GpuPpu_SetLiquid(wide ? SmWide_LiquidRow() : kGpuNoLiquid);
+        GpuPpu_SetBg2Rows(wide ? SmWide_Bg2Rows() : NULL);
+        GpuPpu_SetWindow2ExtentTop(margin_l || margin_r ? SmWide_Window2ExtentTop() : NULL);
+#else
         GpuPpu_SetHudSpread(wide * spread / 100, (rows_top + hud_y) * spread / 100);
+#endif
         GpuPpu_SetSpritePriorityOrder(SmWide_Gameplay() && (osGet3DSliderState() > 0 || g_ui.force_3d));
         GpuPpu_SetLayerShiftX(1, bg2_dx);
         {   // The title's picture whole: generated art in the margins (loaded the first time it is wanted)
@@ -1106,7 +1204,11 @@ int main(int argc, char** argv) {
             else Debug_Log("scene art: no title art found");
           }
           GpuPpu_ShowSceneArt(art);
+#ifdef __vita__
+          GpuPpu3ds_SetMenuStars(wide > 0 && SmWide_MenuView());
+#else
           GpuPpu3ds_SetMenuStars(wide > 0 && g_ui.pixel_perfect && SmWide_MenuView());
+#endif
         }
         {   // Draygon's body: one copy of its picture (the tilemap repeats every 256 rows)
           int bx0, bx1, by0, by1;
@@ -1120,7 +1222,9 @@ int main(int argc, char** argv) {
           }
         }
         GpuPpu_SetNarrowBg3Rows(wide ? kSmWideHudRows : 0);   // the HUD over the room: WIDE only
+#ifndef __vita__   // fast enough to decode them all at once
         GpuPpu_SetDeferTiles(224, true);   // animated tiles and palette changes: at most 224 decoded a frame, the rest later
+#endif
         GpuPpu_SetNoSpriteWrap(margin_l || margin_r);
         GpuPpu_SetNarrowBg3Map(margin_l || margin_r ? kSmWideMessageBoxMap : -1);
         GpuPpu_SetWindow2Extent(margin_l || margin_r ? SmWide_Window2Extent() : NULL);
@@ -1186,6 +1290,10 @@ int main(int argc, char** argv) {
             perf.gpu_fallbacks++;
             perf.gpu_reason = why;
             ppu_replayLines(g_snes->ppu, &g_line_capture, 1, g_line_capture.last_line);
+#if DEBUG_TOOLS
+            if (gpu_check && DebugLink_Checking()) DebugLink_CheckDone(why ? why : "no GPU frame");
+            else
+#endif
             if (gpu_check) BottomUi_Toast(why);
           }
           // The GPU may still be presenting its last frame into the framebuffer.
@@ -1221,6 +1329,45 @@ int main(int argc, char** argv) {
     // A skipped frame must not touch or swap the (double buffered) screens:
     // swapping without drawing would show the frame before last. While the GPU
     // renderer owns the top screen, citro3d swaps it and only the bottom is ours.
+#ifdef __vita__
+    // One display: the game's picture with the menu over it when it is open. Waiting for a free display buffer is
+    // what paces the game; one that falls behind the display skips the drawing of a frame.
+    {
+      if (presented && !g_ui.paused && SceneRec_WantFrame()) RecordTop(GpuPpu3ds_ReadTop(), frameCtr, t_logic, t_draw);
+      u64 t1 = svcGetSystemTick();
+      BottomUi_Frame(&perf);
+      t_ui = svcGetSystemTick() - t1;
+      const u64 vita_now = svcGetSystemTick();
+      const float vita_work = TicksToMs(vita_now - frame_start);
+      perf.frame_ms += (vita_work - perf.frame_ms) * 0.1f;
+      px.ui_ms = TicksToMs(t_ui);
+      if (!g_ui.paused && !hold)
+        Debug_PerfFrame(TicksToMs(t_logic), TicksToMs(t_draw), perf.audio_ms, vita_work, presented, perf.audio_part_ms, &px);
+      if (presented) {
+        VitaFront_Present();
+        shown_window++;
+      }
+      const float window = TicksToMs(vita_now - fps_window_start);
+      if (window >= 1000.0f) {
+        perf.fps = shown_window * 1000.0f / window;
+        perf.game_fps = logic_window * 1000.0f / window;
+        fps_window_start = vita_now;
+        logic_window = shown_window = 0;
+        LogPeriodic(&perf);
+      }
+      static u64 due;   // when this frame should have been done by
+      enum { kDisplayFrameUs = 16683 };
+      due += kDisplayFrameUs;
+      frame_start = svcGetSystemTick();
+      if (!presented && frame_start < due && due - frame_start < 100000)   // no display to wait for (LOCK 30)
+        svcSleepThread((s64)(due - frame_start) * 1000);
+      frame_start = svcGetSystemTick();
+      if (g_ui.paused || hold || frame_start > due + 500000 || due > frame_start + 2 * kDisplayFrameUs) due = frame_start;
+      skip_render = frame_start > due + 8000 && skipped_in_a_row < kMaxSkipInARow;
+      skipped_in_a_row = skip_render ? skipped_in_a_row + 1 : 0;
+      continue;
+    }
+#else
     bool swapped = false;
     // Scene recorder: the frame as shown, from the framebuffer before the swap or from
     // the GPU's top target.
@@ -1337,6 +1484,7 @@ int main(int argc, char** argv) {
       if (curTick - lastTick > 500) lastTick = curTick;
     }
     frame_start = svcGetSystemTick();
+#endif
   }
 
   // Cleanup. Each step is noted in debug/sm-exit.txt first: closing from the HOME menu
@@ -1360,6 +1508,9 @@ int main(int argc, char** argv) {
   if (!HbInstall_RomfsClosed()) romfsExit();
   ExitStep("returning");
   if (g_exit_file) fclose(g_exit_file);
+#ifdef __vita__
+  VitaInstall_Launch();   // an update waits for the game to close
+#endif
 
   return 0;
 }

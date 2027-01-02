@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __vita__
+#include "vita_frontend.h"
+#endif
 
 bool UiDraw_Init(void) { return true; }   // the font is compiled in (ui_font.c)
 
@@ -48,6 +51,10 @@ Surface UiDraw_Screen(gfxScreen_t screen) {
   return screen == GFX_TOP ? (Surface){ g_shadow_top, 400, 240 } : (Surface){ g_shadow_bottom, 320, 240 };
 }
 
+#ifdef __vita__   // vita_frontend.c draws the 32-bit buffers with the GPU
+void UiDraw_Present(gfxScreen_t screen, bool both_eyes) { (void)screen, (void)both_eyes; }
+void UiDraw_PresentRect(gfxScreen_t screen, Rect r) { (void)screen, (void)r; }
+#else
 void UiDraw_Present(gfxScreen_t screen, bool both_eyes) {
   UiDraw_WaitSwapShown();
   const uint32_t *src = screen == GFX_TOP ? g_shadow_top : g_shadow_bottom;
@@ -82,6 +89,7 @@ void UiDraw_PresentRect(gfxScreen_t screen, Rect r) {
     }
   }
 }
+#endif
 
 #define X(name, port, classic) port,
 static const UiPalette kPort = { UI_COLORS(X) };
@@ -254,6 +262,9 @@ void UiDrawScroll(Surface s, int x, int y, int w, int h, int thumb_y, int thumb_
 }
 
 void UiDrawBox(Surface s, Rect r, uint32_t body, uint32_t border, bool pressed) {
+#ifdef __vita__
+  VitaNav_Box(r.x, r.y, r.w, r.h);
+#endif
   if (UiClassic() && border == COL_CELL_EDGE) {
     UiDrawPanel(s, r);
     if (pressed) UiFillRect(s, r.x + 3, r.y + 3, r.w - 6, r.h - 6, COL_BTN);

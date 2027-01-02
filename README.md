@@ -91,6 +91,11 @@ launcher it quits to it and you open it again); it never installs anything as a 
 still named as the downloads up to v1.0.3 (`sm-3ds-v1.0.3.3dsx` and so on) becomes `sm-3ds.3dsx`
 the first time v1.0.4 or later updates it.
 
+**PS Vita** (HENkaku / Ensō): install `sm-vita.vpk` with VitaShell, put the ROM in `ux0:data/supermetroid/` and open
+"Super Metroid". The 3DS's bottom screen is a menu over the game: a tap on the bottom right corner of the screen opens
+and closes it. Everything but the 3D is there, at 60 fps, and it updates itself too (OPTIONS -> UPDATES). Saves (`saves/sm.srm`) can be copied between
+both versions.
+
 Everything else the game writes lives in the same folder:
 
 | Path | What |

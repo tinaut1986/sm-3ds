@@ -220,7 +220,23 @@ static void TestWide(const char *label) {
   // hashes were taken without it.
   int bx0, bx1, by0, by1;
   if (getenv("WIDE_BG2_CLIP") && SmWide_Bg2Clip(&bx0, &bx1, &by0, &by1)) GpuPpu_SetLayerClip(1, bx0, bx1, by0, by1);
+#ifdef GPU_BIG_VIEW
+  for (int i = 0; i < 2; i++) GpuPpu_SetBigMap(i, SmWide_BigMap(i), SmWide_BigMapAt(i, false), SmWide_BigMapAt(i, true));
+  int text_words;
+  const uint16_t *text = SmWide_Text(&text_words);
+  GpuPpu_SetText(text, text_words);
+  GpuPpu_SetLiquid(SmWide_LiquidRow());
+  GpuPpu_SetBg2Rows(SmWide_Bg2Rows());
+  GpuPpu_SetWindow2ExtentTop(SmWide_Window2ExtentTop());
+#endif
   const bool built = GpuPpu_BuildFrame(g_snes->ppu, &g_cap, &g_frame, &why);
+#ifdef GPU_BIG_VIEW
+  for (int i = 0; i < 2; i++) GpuPpu_SetBigMap(i, NULL, 0, 0);
+  GpuPpu_SetText(NULL, 0);
+  GpuPpu_SetLiquid(kGpuNoLiquid);
+  GpuPpu_SetBg2Rows(NULL);
+  GpuPpu_SetWindow2ExtentTop(NULL);
+#endif
   GpuPpu_SetLayerClip(-1, 0, 0, 0, 0);
   GpuPpu_SetWindow2Extent(NULL);
   GpuPpu_SetWindowCone(0, NULL);
@@ -335,8 +351,14 @@ static void TestWide(const char *label) {
   // Moved down, it covers rows up to 30 + hud_y. The HUD's rows also show the FX layer and
   // colour math of the rows below (gpu_ppu.c, SynthHudLine), which the SNES never drew there:
   // compared from under the HUD.
+  // A room that shakes shows, at the game's own edges, a column its tilemap does not have yet (stale blocks); a big map has
+  // the right ones: those columns are not compared then.
+  int edge = 0;
+#ifdef GPU_BIG_VIEW
+  if (SmWide_BigMap(0) && reg_BG1HOFS != (uint16)(bg1_x_offset + layer1_x_pos)) edge = 8;
+#endif
   for (int y = 31 + (hud_y > 0 ? hud_y : 0); y < (hud_x && gameplay_BG3SC == 0x58 ? 0 : kGpuRows); y++)
-    n += memcmp(&g_w[(y + ey) * pitch + ml * 4], &g_n[y * kPitch], 256 * 4) != 0;
+    n += memcmp(&g_w[(y + ey) * pitch + (ml + edge) * 4], &g_n[y * kPitch + edge * 4], (256 - 2 * edge) * 4) != 0;
   if (n) {
     g_wide_bad++;
     printf("%s: WIDE middle differs from the normal frame on %d rows\n", label, n);
@@ -981,6 +1003,10 @@ int main(int argc, char **argv) {
   // MODERN=1: the item boxes' lines of the modern controls (with GAME_LANG); HUD_MARKED=mask: those HUD
   // items drawn as marked (g_rtl_hud_marked, bit 1 missiles, 2 supers), as the modern controls do.
   if (getenv("MODERN")) GameText_SetModernLines(true);
+  if (getenv("PAD_SYMBOLS")) {   // the PS Vita's button symbols in the game's texts, in any language
+    if (!getenv("GAME_LANG")) GameText_Init();
+    GameText_SetPadSymbols(true);
+  }
   // CONTROLS_MENU=1: SPECIAL SETTING MODE's CONTROLS row (RtlControlsMenu), as the console has it.
   if (getenv("CONTROLS_MENU")) g_rtl_controls_menu = &kTestControlsMenu;
   if (getenv("HUD_MARKED")) g_rtl_hud_marked = (uint8)strtol(getenv("HUD_MARKED"), NULL, 0);
@@ -990,6 +1016,9 @@ int main(int argc, char **argv) {
   if (getenv("WIDE"))
     SmWide_SetView(atoi(getenv("WIDE")), getenv("WIDE_Y") ? atoi(getenv("WIDE_Y")) : 0,
                    getenv("WIDE_Y") ? atoi(getenv("WIDE_Y")) : 0, !getenv("WIDE_EDGE"));
+#ifdef GPU_BIG_VIEW
+  SmWide_SetTextApart(getenv("WIDE") && atoi(getenv("WIDE")) == 352);   // as main.c: X1
+#endif
   if (getenv("HIDE_HUD")) SmWide_HideHud(atoi(getenv("HIDE_HUD")) & 1, atoi(getenv("HIDE_HUD")) & 2);
   if (!strcmp(argv[2], "state")) {
     // The state is copied to saves/save9.sav by run.sh.
@@ -1198,6 +1227,14 @@ int main(int argc, char **argv) {
     g_input = getenv("ROOM_INPUT") ? (int)strtol(getenv("ROOM_INPUT"), 0, 16) : 0;
     for (int k = 0; k < frames; k++) {
       samus_health = getenv("SAMUS_HEALTH") ? (uint16)atoi(getenv("SAMUS_HEALTH")) : 99;
+      // MB_ESCAPE=frame (room DD58): from that tested frame Mother Brain is dead and the escape starts (its warning is typed).
+      if (getenv("MB_ESCAPE") && k == atoi(getenv("MB_ESCAPE")) && room_ptr == 0xDD58) {
+        layer2_scroll_x = layer2_scroll_y = 1;
+        g_rtl_enemy_bg2_room = room_ptr;
+        for (int i = 0; i < 0x400; i++) g_snes->ppu->vram[(((reg_BG2SC & 0xfc) << 8) + i) & 0x7fff] = 0x338;
+        Get_MotherBrain(0)->mbn_var_F = 1;
+        Get_MotherBrain(0)->mbn_var_A = FUNC16(MotherBrain_Phase3_Death_14_20framedelay);
+      }
       // PICKUP_TEST=frame (with AMMO=1, BEAMS=1000 for the charge beam): from that tested frame on, every 40
       // frames an enemy drop of enemy slot 0's kind 70 px right of Samus, and each 5 frames where the drops
       // are (CHARGE PULL: g_rtl_charge_pull is on with CHARGE_PULL=1).

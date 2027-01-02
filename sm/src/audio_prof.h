@@ -7,7 +7,7 @@
 
 enum { kAudioProf_Total, kAudioProf_LockWait, kAudioProf_SpcLoop, kAudioProf_DspCycles, kAudioProf_Resample, kAudioProf_Count };
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 // <3ds.h> cannot be included from game code (its identifiers clash with the
 // game's variable macros), so the clock read lives in the frontend.
 uint64_t AudioProf_Now(void);

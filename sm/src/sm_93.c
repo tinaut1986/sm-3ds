@@ -194,8 +194,10 @@ void DrawPlayerExplosions2(void) {  // 0x938254
       r20 = pt.x;
       r18 = pt.y;   // fix: was left unset, beams were drawn at a garbage Y in the Ceres escape
     }
-    if ((v3 & 0xFF00) == 0 && (projectile_spritemap_pointers[v1] & 0x8000) != 0) {
+    if (RtlTallRow(v3, 256) && (projectile_spritemap_pointers[v1] & 0x8000) != 0) {
+      RtlTallAnchor(r20, r18);
       DrawProjectileSpritemap(v0, r20, r18);
+      RtlTallAnchorEnd();
     }
     v0 = projectile_index;
 LABEL_25:
@@ -214,9 +216,11 @@ void sub_9382FD(void) {  // 0x9382FD
     if (projectile_bomb_instruction_ptr[v1]) {
       uint16 r20 = projectile_x_pos[v1] - layer1_x_pos;
       uint16 r18 = projectile_y_pos[v1] - 8 - layer1_y_pos;
-      if ((r18 & 0xFF00) != 0) {
+      if (!RtlTallRow(r18, 256)) {
       } else if ((projectile_spritemap_pointers[v1] & 0x8000) != 0) {
+        RtlTallAnchor(r20, r18);
         DrawProjectileSpritemap(v0, r20, r18);
+        RtlTallAnchorEnd();
       }
       v0 = projectile_index;
     }
@@ -240,7 +244,7 @@ void DrawBombAndProjectileExplosions(void) {  // 0x93834D
 LABEL_9:;
       uint16 v3 = projectile_x_pos[v1] - layer1_x_pos;
       r20 = v3;
-      if (!sign16(v3 - 304) || sign16(v3 + 48))
+      if ((!sign16(v3 - 304) || sign16(v3 + 48)) && !RtlTallColumn(v3, 256))
         goto LABEL_16;
       v2 = projectile_y_pos[v1] - layer1_y_pos;
       r18 = v2;
@@ -255,10 +259,12 @@ LABEL_9:;
     }
     v2 = r18;
 LABEL_12:
-    if ((v2 & 0xFF00) != 0)
-      ;
-    else
+    if (!RtlTallRow(v2, 256)) {
+    } else {
+      RtlTallAnchor(r20, r18);
       DrawProjectileSpritemap(v0, r20, r18);
+      RtlTallAnchorEnd();
+    }
     v0 = projectile_index;
 LABEL_16:
     v0 -= 2;

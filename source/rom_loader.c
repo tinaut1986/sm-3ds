@@ -105,7 +105,9 @@ RomStatus RomLoader_Find(RomInfo *info) {
   DIR *dir = opendir(ROM_DATA_DIR);
   if (!dir) {
     // Create the folder so the user sees where to put the ROM.
+#ifndef __vita__
     mkdir("sdmc:/3ds", 0777);
+#endif
     mkdir(ROM_DATA_DIR, 0777);
     return info->status = ROM_NO_DIR;
   }

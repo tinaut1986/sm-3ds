@@ -530,6 +530,32 @@ static int ParseLine(const char *format, LinePart *parts, int max, int blocks) {
   return np;
 }
 
+// On a pad with symbols (GameText_SetPadSymbols) those four letters are drawn as tiles of their own, in the box's palettes'
+// red, blue, green and pink. The font's letters cannot change: the titles use them too.
+static bool g_pad_symbols;
+void GameText_SetPadSymbols(bool on) { g_pad_symbols = on; }
+bool GameText_PadSymbols(void) { return g_pad_symbols; }
+
+static void PadSymbols(Box *b, int row) {
+  static const struct { uint16_t attr; uint8_t pen; const char *rows[7]; } kSymbols[4] = {   // as kButtonCells
+    { 0x3c00, 2, { "..###...", ".#...#..", "#.....#.", "#.....#.", "#.....#.", ".#...#..", "..###..." } },
+    { 0x2c00, 1, { "##...##.", "###.###.", ".#####..", "..###...", ".#####..", "###.###.", "##...##." } },
+    { 0x3800, 1, { "...#....", "..#.#...", "..#.#...", ".#...#..", ".#...#..", "#.....#.", "#######." } },
+    { 0x2800, 1, { "#######.", "#.....#.", "#.....#.", "#.....#.", "#.....#.", "#.....#.", "#######." } },
+  };
+  for (int x = b->x0; x < b->x1; x++)
+    for (int k = 0; k < 4; k++) {
+      if (b->new_tile[row][x] >= 0 || b->map[row][x] != kButtonCells[k].cell) continue;
+      Tile t;
+      TileFill(&t, 3);
+      for (int yy = 0; yy < 7; yy++)
+        for (int xx = 0; xx < 8; xx++)
+          if (kSymbols[k].rows[yy][xx] == '#') t.px[yy][xx] = kSymbols[k].pen;
+      PutNewTile(b, row, x, &t, kSymbols[k].attr);
+      break;
+    }
+}
+
 static void Widen(Box *b, int need);
 
 // The instruction line: the English pictures (icon, button...) are columns kept whole over
@@ -634,6 +660,7 @@ static void Build(Box *b, const MsgText *m, int index) {
   g_line_face = ModernLineFace(index);
   if (m->instr && b->rows >= 4) InstructionRow(b, 4, m->instr);
   g_line_face = -1;
+  if (g_pad_symbols && b->rows >= 4 && ((index >= 2 && index <= 6) || index == 13 || index == 19)) PadSymbols(b, 4);
 }
 
 // The box is in VRAM in English (from the game's own buffer): translate it.
@@ -641,7 +668,7 @@ static void Translate(void) {
   RestoreChars();
   const int index = message_box_index;
   MsgText text;
-  if (!MessageText(index, &text)) return;
+  if (!MessageText(index, &text) && !g_pad_symbols) return;
   const MsgText *m = &text;
   Ppu *ppu = VramPpu();
   if (!ppu) return;

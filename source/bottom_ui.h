@@ -42,6 +42,15 @@ typedef struct {
 // NO SKIP draws every frame whatever it costs (debugging).
 enum { kPaceAuto, kPaceLock30, kPaceNoSkip, kPaceCount };
 
+// The game's picture on the screen (OPTIONS -> DISPLAY): stretched to its height, or whole pixels. A 3DS has one size for
+// those; a PS Vita X2 (480x272 of them) and X1 (960x544, in gameplay with WIDE). config.ini's pixel_perfect is this value.
+enum { kDisplayScaled, kDisplayPixel, kDisplayPixelX1 };
+#ifdef __vita__
+enum { kDisplayCount = 3 };
+#else
+enum { kDisplayCount = 2 };
+#endif
+
 // Options the main loop reads every frame.
 typedef struct {
   bool paused;
@@ -50,7 +59,7 @@ typedef struct {
   int fps_overlay;       // small FPS counter on the top screen: 0 off, 1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right
   bool gpu_render;       // draw frames with the GPU renderer (gpu_ppu.c) when it can; on by default
   bool new3ds_speedup;   // 804 MHz + L2 cache: on whenever the console is a New 3DS
-  bool pixel_perfect;    // top screen 256x224 at 1:1; otherwise scaled to 274x240
+  int pixel_perfect;     // kDisplay*: 0 is scaled
   int gpu_test;          // debug: GPU TEST, a pass of the GPU renderer left out to measure it (kGpuTest*, not saved)
   bool force_3d;         // debug: draw the second eye too on a console without the 3D screen, to measure what an Old 3DS pays
   int plane_tint;        // debug tint (GPU renderer): 0 off, 1 by plane, 2 by drawing order, 3 by stereo depth
@@ -92,6 +101,12 @@ void BottomUi_Busy(void);
 // BottomUi_ButtonCaptured (the frontend's pad bit, B Y SELECT START Up Down Left Right A X L R
 // from bit 0, or -1 for a button that is not a game button) and the game does not see it.
 bool BottomUi_CapturingButton(void);
+// The menu by buttons (the PS Vita): the next or the previous tab, out of a window (false: none was open), and a
+// redraw when it is opened.
+void BottomUi_NavTab(int dir);
+bool BottomUi_NavBack(void);
+bool BottomUi_NavSlider(int x, int y, int dir);   // the OPTIONS bar at (x, y) a step to a side; false: there is none
+void BottomUi_Refresh(void);
 void BottomUi_ButtonCaptured(int pad_bit);
 
 void BottomUi_TouchDown(int x, int y);

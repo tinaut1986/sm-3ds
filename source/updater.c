@@ -9,6 +9,9 @@
 
 #include "updater.h"
 #include "hb_install.h"
+#ifdef __vita__
+#include "update_install.h"
+#endif
 #include "net_service.h"
 #include "updater_parse.h"
 #include "version.h"
@@ -19,6 +22,14 @@ extern void Main_RequestQuit(void);   // main.c
 #define UPDATER_DIR "update"   // in the data folder, which is the working directory
 #define UPDATER_CIA_PATH UPDATER_DIR "/sm-update.cia"
 #define UPDATER_3DSX_PATH UPDATER_DIR "/sm-update.3dsx"   /* the Homebrew Launcher build */
+#define UPDATER_VPK_PATH UPDATER_DIR "/sm-update.vpk"     /* the PS Vita */
+#ifdef __vita__
+#define UPDATER_FILE UPDATER_VPK_PATH
+#define UPDATER_ASSET ".vpk"
+#else
+#define UPDATER_FILE (sHomebrew ? UPDATER_3DSX_PATH : UPDATER_CIA_PATH)
+#define UPDATER_ASSET (sHomebrew ? ".3dsx" : ".cia")
+#endif
 #define UPDATER_NOTES_PATH UPDATER_DIR "/notes.txt"   /* the last notes, for when there is no network */
 #define UPDATER_JSON_MAX (192 * 1024)
 #define UPDATER_CHUNK (64 * 1024)
@@ -130,7 +141,9 @@ static bool SocketsUp(void) {
 
 static void SocketsDown(void) {
     if (sNetUp) {
+#ifndef __vita__   /* RetroAchievements uses it too there */
         curl_global_cleanup();
+#endif
         Net3DS_Release();
         sNetUp = false;
     }
@@ -211,6 +224,7 @@ static bool JsonData(void* user, const u8* data, u32 size) {
     return true;
 }
 
+#ifndef __vita__
 /* The update has to land where the running title is installed: a CIA for a
  * title that lives on NAND is refused when written to SD, and vice versa.
  * Falls back to SD (the usual place) when the query fails, e.g. under the
@@ -230,6 +244,8 @@ static FS_MediaType InstalledMediaType(u64* outPid) {
     return MEDIATYPE_SD;
 }
 
+#endif
+
 /* The CIA is downloaded to the SD card first and installed from there. The
  * installer rejects a CIA for the title that is running when the two are
  * streamed together, and a whole file on the SD is what lets a failed install
@@ -248,7 +264,7 @@ static bool FileBegin(void* user, u32 total) {
         return false;
     }
     s->total = total;
-    s->file = fopen(sHomebrew ? UPDATER_3DSX_PATH : UPDATER_CIA_PATH, "wb");
+    s->file = fopen(UPDATER_FILE, "wb");
     if (!s->file) {
         Fail("CANNOT WRITE SD", 0);
         return false;
@@ -273,6 +289,7 @@ static bool FileData(void* user, const u8* data, u32 size) {
     return true;
 }
 
+#ifndef __vita__
 /* Streams the downloaded file into the installer. `overwrite` picks the
  * install-over-existing-title variant. */
 static bool InstallFromFile(FS_MediaType media, bool overwrite) {
@@ -338,6 +355,8 @@ static bool InstallFromFile(FS_MediaType media, bool overwrite) {
     }
     return true;
 }
+
+#endif
 
 /* ------------------------------------------------------------------------- */
 /* Worker                                                                    */
@@ -412,7 +431,7 @@ static bool DoCheck(void) {
         free(js.buf);
         return false;
     }
-    if (!Updater_PickRelease(js.buf, sBeta, sHomebrew ? ".3dsx" : ".cia", &rel)) {
+    if (!Updater_PickRelease(js.buf, sBeta, UPDATER_ASSET, &rel)) {
         free(js.buf);
         Fail("NO RELEASE FOUND", 0);
         return false;
@@ -456,9 +475,11 @@ static bool DoCheck(void) {
 static void DoInstall(void) {
     FileSink fs;
     HttpSink sink = { FileBegin, FileData, &fs };
+#ifndef __vita__
     FS_MediaType media;
     u64 pid = 0;
     Result r;
+#endif
     int rc;
 
     memset(&fs, 0, sizeof(fs));
@@ -470,11 +491,27 @@ static void DoInstall(void) {
     rc = HttpGet(sRelease.asset_url, &sink);
     if (fs.file) fclose(fs.file);
     if (rc != 0) {
-        remove(sHomebrew ? UPDATER_3DSX_PATH : UPDATER_CIA_PATH);
+        remove(UPDATER_FILE);
         if (sState != UPD_ERROR) sState = UPD_ERROR;
         return;
     }
 
+#ifdef __vita__
+    {
+        char error[64] = "";
+
+        if (fs.written != fs.total) {
+            remove(UPDATER_FILE);
+            Fail("DOWNLOAD CUT", 0);
+            return;
+        }
+        if (!VitaInstall_Stage(UPDATER_FILE, &sProgress, error, sizeof(error))) {
+            Fail(error, 0);   /* the VPK stays, for VitaShell */
+            return;
+        }
+        remove(UPDATER_FILE);
+    }
+#else
     /* The Homebrew Launcher build: under it APT reports the launcher's host title, so the
      * installer must not be touched (the fallback below deletes the running title). The new
      * .3dsx simply takes the old one's place. */
@@ -516,6 +553,7 @@ static void DoInstall(void) {
     }
     amExit();
     remove(UPDATER_CIA_PATH);
+#endif
     sProgress = 100;
     sState = UPD_INSTALLED;
     sPrompt = UPD_PROMPT_ASK_RESTART;
@@ -556,6 +594,9 @@ void Updater_Init(bool auto_check, bool beta) {
     sBeta = beta;
     sHomebrew = HbInstall_IsHomebrew();
     mkdir(UPDATER_DIR, 0777);
+#ifdef __vita__
+    VitaInstall_Boot();
+#endif
     LoadNotesCache();
     if (auto_check) StartJob(JOB_AUTO_CHECK);
 }
@@ -573,8 +614,10 @@ static void Install(void) {
 /* The Homebrew Launcher build starts again through Luma's loader (hb_install.h); without it
  * quitting goes back to the launcher, where the player opens the new file. */
 static void Restart(void) {
+#ifndef __vita__   /* there main.c opens the helper as it closes (VitaInstall_Launch) */
     if (!sHomebrew) aptSetChainloaderToSelf();
     else HbInstall_SetRelaunch();
+#endif
     Main_RequestQuit();
 }
 

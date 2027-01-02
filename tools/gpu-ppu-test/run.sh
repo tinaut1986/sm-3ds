@@ -12,11 +12,13 @@
 # bands, WIDE_INFO=1 the room's scroll colours, WIDE_DUMP_ROOM=hex dumps only that room's frames,
 # WIDE_DUMP_FROM=n only from tested frame n on. SAMUS_HEALTH=n: her health in the rooms mode's
 # tested frames (99 otherwise; below 30 Ceres Ridley gives up and flies off).
+# MB_ESCAPE=n (room DD58): from tested frame n on Mother Brain is dead and Zebes' escape starts, its warning typed on BG2.
 # HIDE_HUD=n (1 the HUD's status half, 2 its minimap, 3 both): they are not drawn (SmWide_HideHud); in gameplay frames the CPU
 # renderer's picture must be black in the hidden half of lines 0-30 (prints HIDE_HUD ... lit pixels).
 # WIDE_EDGE=1 (with WIDE=4): the margins of the 3D without WIDE, which show only the room's edge columns: the HUD stays in
 # its band and the game does not draw the room under it (SmWide_SetView's hud_over_room off). Same checks.
 # WIDE_BG2_CLIP=1: a boss's BG2 body drawn once, as the console does (SmWide_Bg2Clip; off by default, the hashes predate it).
+# BIG=1: built with GPU_BIG_VIEW (the PS Vita's PIXEL PERFECT): WIDE up to 352 and WIDE_Y up to 160, a view of 960x544.
 # WIDE_Y=N: N extra rows above and below (PIXEL PERFECT), leaning off a room's top or bottom;
 # WIDE_LEAN=1 prints each frame's lean; WIDE_HUD_INBAND=1 draws the reference's HUD in its band.
 # FORCE_STATE=n sets the game state on frame 5 of the rooms mode (38: the ending).
@@ -24,7 +26,7 @@
 # SAMUS_AT=x,y puts Samus there on frame 1 (SCROLLS_OPEN=1: all scroll screens blue;
 # ITEMS=hex: items given; AMMO=1: missiles, supers and power bombs with their HUD icons; BEAMS=hex: those beams; EQUIP=items:beams@frame
 # switches them as a long press on STATUS does (EQUIP_TRACE=1 prints the equipment every 5 frames); XRAY=1: the X-ray scope selected, hold Y with ROOM_SEQ=2@n). SHOTS=a-b writes tested frames a..b as shot-NNNN.ppm with vram-NNNN.bin, cgram-NNNN.bin (SHOTS_STEP=n: every n-th; MSGBOX=n queues
-# message box n first; GAME_LANG=n in UI language n, ui_lang.h; MODERN=1 their modern controls' lines, and ROOM_SEQ's buttons played
+# message box n first; GAME_LANG=n in UI language n, ui_lang.h; PAD_SYMBOLS=1 the PS Vita's button symbols; MODERN=1 their modern controls' lines, and ROOM_SEQ's buttons played
 # through the modern controls (MODERN_TRACE=1 prints the HUD item, ammo, grapple and pose each frame; MODERN_MAP=B,A,Y,X the
 # faces of jump, run, shoot, morph and MODERN_WITH=shoot,run,morph the actions the missile, X-ray and grapple ride on, or ZL / ZR: ROOM_SEQ's 1000 and 2000); HUD_MARKED=mask the HUD items
 # drawn as marked, bit 1 missiles, 2 supers; CONTROLS_MENU=1 the CONTROLS row of SPECIAL SETTING MODE). WRAM_TRACE=1 writes wram-NNNN.bin per frame. CERES_ESCAPE=1: the Ceres escape is on (DF45 tilts).
@@ -65,7 +67,7 @@ SRCS=$(ls $S/src/*.c $S/src/snes/*.c | grep -v "/main.c\|opengl.c\|glsl_shader.c
 # NO_BUILD=1: reuse $WORK/gpu_ppu_test (tools/test copies one build to every test)
 if [ -z "$NO_BUILD" ]; then
   gcc ${HOST_CFLAGS:--m32 -malign-double} -O2 -g -fno-strict-aliasing -I"$S" -I"$ROOT/source" -I"$ROOT/third_party/sdl_keys" \
-      -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -DFULL_NATIVE -w $SRCS \
+      ${BIG:+-DGPU_BIG_VIEW} -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -DFULL_NATIVE -w $SRCS \
       "$ROOT/source/gpu_ppu.c" "$ROOT/source/gpu_ppu_ref.c" "$ROOT/source/sm_map.c" "$ROOT/source/sm_warp.c" "$ROOT/source/sm_wide.c" "$ROOT/source/stereo_depth.c" "$ROOT/source/sm_planes.c" "$ROOT/source/game_text.c" "$ROOT/source/modern_controls.c" "$ROOT/source/cheats.c" "$ROOT/source/game_text_screens.c" "$ROOT/source/ui_lang.c" "$ROOT/source/lang_file.c" -DLANG_DIR="\"$ROOT/romfs/lang\"" \
       "$ROOT/tools/gpu-ppu-test/gpu_ppu_test.c" -o "$WORK/gpu_ppu_test" -lm
 fi

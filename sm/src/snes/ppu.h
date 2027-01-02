@@ -190,8 +190,16 @@ typedef struct PpuLineState {
   bool mathEnabled[6];
 } PpuLineState;
 
-// 256: room for the GPU renderer's extra rows below the 224 (3DS port, gpu_ppu.c).
+// Room for the GPU renderer's extra rows below the 224 (3DS port, gpu_ppu.c). GPU_BIG_VIEW (the PS Vita, and
+// tools/gpu-ppu-test with BIG=1): views of up to 960x544 pixels of the game.
+#if defined(__vita__) && !defined(GPU_BIG_VIEW)
+#define GPU_BIG_VIEW 1
+#endif
+#ifdef GPU_BIG_VIEW
+enum { kPpuCaptureLines = 560 };
+#else
 enum { kPpuCaptureLines = 256 };
+#endif
 typedef struct PpuLineCapture {
   PpuLineState line[kPpuCaptureLines];   // [1..last_line] are valid
   int last_line;

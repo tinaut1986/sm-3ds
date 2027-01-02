@@ -8,7 +8,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ROM_DATA_DIR "sdmc:/3ds/Super Metroid 3DS"
+#include "app_paths.h"
+
+#define ROM_DATA_DIR APP_DATA_DIR
 
 typedef enum {
   ROM_OK = 0,

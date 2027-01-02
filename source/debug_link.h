@@ -11,6 +11,7 @@
 //   SITE DELSTATE <n>                     delete save state n
 //   SITE STATES                           the list: n=area/room ...
 //   SITE DUMP                             take a screen dump set (the DEBUG TOOLS SCREEN DUMP)
+//   SITE CHECK                            draw the next frame both ways and count the pixels that differ (WIDE off)
 //   SITE SWITCH <name>                    cycle a DEBUG TOOLS / OPTIONS value (RENDERER, WIDE...)
 //   SITE STATE                            one line: frame, in game, area, room, Samus, energy
 //   SITE DOORLOOP <n> [L|R]              cross the door on that side n times, back and forth (door_test.h; 0 stops)
@@ -32,6 +33,11 @@ bool DebugLink_Command(const char *verb, const char *args, char *reply, unsigned
 // HID masks `down` / `up` (KEY_* bits) and runs the queued request, if any. `frame` counts
 // the game's logic frames.
 void DebugLink_Poll(uint32_t *down, uint32_t *up, uint64_t frame);
+
+// Main loop: whether the GPU check running now was asked for by SITE CHECK (no dump, no toast), and its result.
+bool DebugLink_Checking(void);
+bool DebugLink_CheckDump(void);   // the check wants a dump set if the pictures differ
+void DebugLink_CheckDone(const char *result);
 
 // Main loop: a save state job (req_save_state / req_load_state) just finished.
 void DebugLink_StateDone(bool ok);

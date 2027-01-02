@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 
+#include "app_paths.h"
+
 static bool ReadFile(const char *path, uint16_t *out) {
   FILE *f = fopen(path, "rb");
   if (!f) return false;
@@ -14,8 +16,8 @@ static bool ReadFile(const char *path, uint16_t *out) {
 
 bool SceneArt_Read(const char *name, uint16_t *out) {
   char path[160];
-  snprintf(path, sizeof(path), "sdmc:/3ds/Super Metroid 3DS/wide-scenes/%s.bin", name);
+  snprintf(path, sizeof(path), APP_DATA_DIR "/wide-scenes/%s.bin", name);
   if (ReadFile(path, out)) return true;
-  snprintf(path, sizeof(path), "romfs:/wide-scenes/%s.bin", name);
+  snprintf(path, sizeof(path), APP_FILES "/wide-scenes/%s.bin", name);
   return ReadFile(path, out);
 }

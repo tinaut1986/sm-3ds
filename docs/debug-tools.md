@@ -175,6 +175,20 @@ instead of crashing. Together with the server coming back after a relaunch,
 `./build_3ds.sh --install IP && tools/sm-link/sm-link.py run SCRIPT` installs a build and plays
 a scenario on it with nobody at the console.
 
+### On the PS Vita
+
+A DEBUG_TOOLS build takes the same commands over TCP port 1342, one a line without `SITE` (`platform/vita/source/link_vita.c`;
+there is no FTP server, files go with VSA's developer plugin):
+
+```sh
+python tools/sm-link/vita-link.py <ip> "STATE" "SWITCH WIDE" "DOORTOUR 20" "CHECKS 50 0.3"
+```
+
+`CHECK` draws the next frame with the GPU and with the CPU renderer and answers how many pixels differ and where; `CHECKS n
+[seconds]` is the tool's repetition of it, and `CHECK DUMP` also saves a dump set when they differ. Rooms with a
+`SM_TILE_PRIO` fix (`source/sm_plane_fixes.inc`: Kraid's, among others) differ on purpose: only the GPU applies it. So
+does Draygon's (`DA60`), whose body the GPU draws once (`SmWide_Bg2Clip`). With WIDE on they always differ (the CPU renderer draws the 256 columns).
+
 ## REPORT: saying what is wrong
 
 SCREEN DUMP, FRAME DUMP and the stop button of SCENE REC do not write at once: the game

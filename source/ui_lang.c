@@ -5,7 +5,7 @@
 
 #include "lang_file.h"
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
 #include <3ds.h>
 #endif
 
@@ -262,6 +262,9 @@ static const char *const kText[kStrCount] = {
   [kStrOptInfoSpoilers] = "ON: THE MAP AND STATUS ALSO SHOW WHAT IS STILL TO BE FOUND (TOTALS, ITEMS NOT YET TAKEN).",
   [kStrOptInfoTheme] = "THIS SCREEN'S LOOK. MODERN: THE PORT'S OWN. CLASSIC: LIKE THE GAME'S PAUSE SCREEN.",
   [kStrOptInfoDisplay] = "PIXEL PERFECT: THE GAME'S PIXELS AS THEY ARE, SHARP. SCALED: STRETCHED TO THE SCREEN'S HEIGHT.",
+  [kStrOptInfoDisplayOne] = "PIXEL PERFECT: SHARP PIXELS, FILLING THE SCREEN. X1: HALF THE SIZE OF X2, MUCH MORE OF THE ROOM. SCALED: THE SCREEN'S HEIGHT.",   // the same consoles
+  [kStrOptInfoViewOne] = "WIDE: MORE OF THE ROOM AT THE SIDES, FILLING THE SCREEN'S WIDTH. ORIGINAL: THE SNES'S VIEW.",   // a console with one screen (PS Vita)
+  [kStrOptInfoFpsOne] = "A SMALL FRAMES-PER-SECOND COUNTER IN A CORNER OF THE SCREEN: EACH TAP MOVES IT, THEN HIDES IT.",
   [kStrOptInfoView] = "WIDE: MORE OF THE ROOM AT THE SIDES, FILLING THE TOP SCREEN'S WIDTH. ORIGINAL: THE SNES'S VIEW.",
   [kStrOptInfoHud] = "HIDDEN WITH ITS TAB: THE TOP SCREEN HIDES THE PART OF THE HUD THAT THE TAB OPEN DOWN HERE SHOWS.",
   [kStrOptInfoFps] = "A SMALL FRAMES-PER-SECOND COUNTER IN A CORNER OF THE TOP SCREEN: EACH TAP MOVES IT, THEN HIDES IT.",
@@ -347,7 +350,7 @@ UiLang UiLang_FromCode(const char *code) { return Lang_Find(code); }
 const char *UiLang_Name(UiLang lang) { return Lang_Info(lang)->name; }
 
 UiLang UiLang_FromSystem(void) {
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__vita__)
   static const char *const kCodes[] = {
     [CFG_LANGUAGE_JP] = "ja", [CFG_LANGUAGE_EN] = "en", [CFG_LANGUAGE_FR] = "fr", [CFG_LANGUAGE_DE] = "de",
     [CFG_LANGUAGE_IT] = "it", [CFG_LANGUAGE_ES] = "es", [CFG_LANGUAGE_ZH] = "zh", [CFG_LANGUAGE_KO] = "ko",

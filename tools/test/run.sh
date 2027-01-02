@@ -97,11 +97,11 @@ check redux "redux_test: OK" "$(grep -q '^redux_test: OK$' "$OUT/redux-test.log"
 # ---- Builds (once) ------------------------------------------------------------------------
 echo "building the host test programs..."
 head -c 8192 /dev/zero > "$OUT/empty.srm"
-mkdir -p "$OUT/gpu-build" "$OUT/audio-build" "$OUT/asan-build"
+mkdir -p "$OUT/gpu-build" "$OUT/audio-build" "$OUT/asan-build" "$OUT/big-build"
 # Built once, then copied to each test's folder. A binary left by an earlier run must never
 # stand in for a failed build (it once ran every test on code days old: no 32-bit libc
 # headers, so gcc -m32 failed and the old program went on to "fail" checks it predates).
-rm -f "$OUT/gpu-build/gpu_ppu_test" "$OUT/audio-build/audio_bench" "$OUT/asan-build/gpu_ppu_test"
+rm -f "$OUT/gpu-build/gpu_ppu_test" "$OUT/audio-build/audio_bench" "$OUT/asan-build/gpu_ppu_test" "$OUT/big-build/gpu_ppu_test"
 build_ok=1
 WORK=$OUT/gpu-build "$ROOT/tools/gpu-ppu-test/run.sh" "$ROM" build > "$OUT/gpu-build.log" 2>&1 || build_ok=0
 WORK=$OUT/audio-build "$ROOT/tools/audio-bench/run.sh" "$ROM" build > "$OUT/audio-build.log" 2>&1 || build_ok=0
@@ -109,7 +109,9 @@ WORK=$OUT/audio-build "$ROOT/tools/audio-bench/run.sh" "$ROM" build > "$OUT/audi
 # on one platform's memory layout and not on another's, so the plain build never saw them.
 HOST_CFLAGS="-m32 -malign-double -fsanitize=address -fno-omit-frame-pointer" WORK=$OUT/asan-build \
   "$ROOT/tools/gpu-ppu-test/run.sh" "$ROM" build > "$OUT/asan-build.log" 2>&1 || build_ok=0
-if [ $build_ok = 0 ] || [ ! -x "$OUT/gpu-build/gpu_ppu_test" ] || [ ! -x "$OUT/audio-build/audio_bench" ] || [ ! -x "$OUT/asan-build/gpu_ppu_test" ]; then
+# The PS Vita's: a view larger than the tilemaps (GPU_BIG_VIEW).
+BIG=1 WORK=$OUT/big-build "$ROOT/tools/gpu-ppu-test/run.sh" "$ROM" build > "$OUT/big-build.log" 2>&1 || build_ok=0
+if [ $build_ok = 0 ] || [ ! -x "$OUT/gpu-build/gpu_ppu_test" ] || [ ! -x "$OUT/audio-build/audio_bench" ] || [ ! -x "$OUT/asan-build/gpu_ppu_test" ] || [ ! -x "$OUT/big-build/gpu_ppu_test" ]; then
   echo "  FAIL  build (see $OUT/gpu-build.log, $OUT/audio-build.log)"
   echo "        32-bit host builds need the 32-bit libc headers: sudo apt install gcc-multilib"
   exit 1
@@ -162,6 +164,9 @@ WARP_AT=192,256,330,315 WIDE=72 WIDE_Y=8 ENEMY_MARGIN=F253 run_gpu wide-pipebug 
 WARP_AT=105,256,110,411 WIDE=72 WIDE_Y=8 ENEMY_MARGIN=F193 run_gpu wide-pipebug-leaving rooms 200 A56B &
 # PIXEL PERFECT's extra rows in every room: they lean off a room's top or bottom (#7).
 WIDE=72 WIDE_Y=8 run_gpu wide-rows rooms 10 &
+# The PS Vita's PIXEL PERFECT X1 (960x544) and X2 (480x272) in every room: the blocks come from big maps, not from VRAM.
+GPU_BUILD=big-build BIG=1 WIDE=352 WIDE_Y=160 run_gpu big-rooms-x1 rooms 10 &
+GPU_BUILD=big-build BIG=1 WIDE=112 WIDE_Y=24 run_gpu big-rooms-x2 rooms 10 &
 # Spore Spawn's room: the stalk's balls (OAM priority 3) are drawn under Samus and the head, so they must be
 # on OBJ (plane 3), not on PLAY (#23).
 STEREO_P3=3 run_gpu stereo-stalk rooms 60 9DC7 &
@@ -267,6 +272,12 @@ echo "stereo-stalk: Spore Spawn's room, the stalk's priority 3 sprites on the sa
 gpu_checks stereo-stalk
 check stereo-stalk "the room had priority 3 sprites (frames > 0)" "$([ "$(field "$OUT/stereo-stalk.log" 'STEREO_P3 frames with priority 3 sprites: [0-9]*' | awk '{print $NF}')" -gt 0 ]; echo $?)"
 check stereo-stalk "none of them off the OBJ plane" "$([ "$(field "$OUT/stereo-stalk.log" 'STEREO_P3 frames with priority 3 sprites: [0-9]*, quads [0-9]*, not on the plane [0-9]*' | awk '{print $NF}')" = 0 ]; echo $?)"
+for x in x1 x2; do
+  echo "big-rooms-$x: every room with the PS Vita's PIXEL PERFECT $x, 10 frames each"
+  gpu_checks big-rooms-$x
+  wide_checks big-rooms-$x
+  expect big-rooms-$x.image "$(field "$OUT/big-rooms-$x.log" 'WIDE image hash [0-9a-f]*' | cut -d' ' -f4)"
+done
 echo "wide-asan: the wide-rows rooms built with AddressSanitizer (no out-of-range read in the frame builder)"
 check wide-asan "no sanitizer report" "$(! grep -q 'AddressSanitizer' "$OUT/wide-asan.log"; echo $?)"
 check wide-asan "ran to the end" "$(grep -q '^RESULT frames' "$OUT/wide-asan.log"; echo $?)"
