@@ -146,4 +146,10 @@ uint32_t DoorTest_Keys(void) {
 }
 
 void DoorTest_Status(char *out, unsigned cap) { snprintf(out, cap, "left=%d tour=%d %s", g_left, g_tour, g_line); }
+#else   // debug_link.c is in every build
+#include "door_test.h"
+void DoorTest_Loop(int n, bool right) { (void)n; (void)right; }
+void DoorTest_Tour(int n, unsigned first_room) { (void)n; (void)first_room; }
+void DoorTest_Status(char *out, unsigned cap) { if (cap) out[0] = 0; }
+uint32_t DoorTest_Keys(void) { return 0; }
 #endif
