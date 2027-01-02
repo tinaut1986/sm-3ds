@@ -991,6 +991,11 @@ Audio off on the 2DS (2026-10-03, WIDE on) changes little: A923 shown 44.3 (46.5
   handful of them. The GPU list (`gpu_ppu.c`) is the 3DS's, so only its backend is new; the colour math is one shader instead of the
   3DS's passes. `SITE CHECK` compares the GPU's picture with the CPU renderer's on the console: it found the mode 7 textures
   out of order in Ceres. Same controls by position, not by letter, as mzm's.
+- 2027-01-02: PIXEL PERFECT X2 and X1 on the whole screen of the PS Vita (owner's request). X1 shows 960x544 px of the room,
+  more than the 512x256 of a tilemap: BG1 and BG2 come from 1024x1024 maps filled by `sm_wide.c` (`GPU_BIG_VIEW`). Pitfalls:
+  the game's HDMA scrolls are cut to 9 bits; the sky of Crateria is streamed by rows, but not in rooms one screen high
+  (93AA, 968F); the rows above the view are not captured lines, so each effect has to go on there. Every room is compared
+  with the CPU renderer by the suite (`big-rooms-x1`, `big-rooms-x2`).
 - 2026-12-22: the bottom screen's CLASSIC look (P4.28). Every colour of the UI has a name and two values (`UI_COLORS`), so
   `COL_*` are read through a pointer and can no longer start a `static const`. The places that move are the `*Rect()`
   functions, which drawing and touch share: a layout is one change. On a bright body (orange, red, yellow) the text turns
