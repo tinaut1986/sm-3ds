@@ -220,7 +220,21 @@ static void TestWide(const char *label) {
   // hashes were taken without it.
   int bx0, bx1, by0, by1;
   if (getenv("WIDE_BG2_CLIP") && SmWide_Bg2Clip(&bx0, &bx1, &by0, &by1)) GpuPpu_SetLayerClip(1, bx0, bx1, by0, by1);
+#ifdef GPU_BIG_VIEW
+  GpuPpu_SetBigMap(0, SmWide_BigMap(0));
+  GpuPpu_SetBigMap(1, SmWide_BigMap(1));
+  GpuPpu_SetLiquid(SmWide_LiquidRow());
+  GpuPpu_SetBg2Rows(SmWide_Bg2Rows());
+  GpuPpu_SetWindow2ExtentTop(SmWide_Window2ExtentTop());
+#endif
   const bool built = GpuPpu_BuildFrame(g_snes->ppu, &g_cap, &g_frame, &why);
+#ifdef GPU_BIG_VIEW
+  GpuPpu_SetBigMap(0, NULL);
+  GpuPpu_SetBigMap(1, NULL);
+  GpuPpu_SetLiquid(kGpuNoLiquid);
+  GpuPpu_SetBg2Rows(NULL);
+  GpuPpu_SetWindow2ExtentTop(NULL);
+#endif
   GpuPpu_SetLayerClip(-1, 0, 0, 0, 0);
   GpuPpu_SetWindow2Extent(NULL);
   GpuPpu_SetWindowCone(0, NULL);

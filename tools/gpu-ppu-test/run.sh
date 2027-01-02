@@ -17,6 +17,7 @@
 # WIDE_EDGE=1 (with WIDE=4): the margins of the 3D without WIDE, which show only the room's edge columns: the HUD stays in
 # its band and the game does not draw the room under it (SmWide_SetView's hud_over_room off). Same checks.
 # WIDE_BG2_CLIP=1: a boss's BG2 body drawn once, as the console does (SmWide_Bg2Clip; off by default, the hashes predate it).
+# BIG=1: built with GPU_BIG_VIEW (the PS Vita's PIXEL PERFECT): WIDE up to 352 and WIDE_Y up to 160, a view of 960x544.
 # WIDE_Y=N: N extra rows above and below (PIXEL PERFECT), leaning off a room's top or bottom;
 # WIDE_LEAN=1 prints each frame's lean; WIDE_HUD_INBAND=1 draws the reference's HUD in its band.
 # FORCE_STATE=n sets the game state on frame 5 of the rooms mode (38: the ending).
@@ -65,7 +66,7 @@ SRCS=$(ls $S/src/*.c $S/src/snes/*.c | grep -v "/main.c\|opengl.c\|glsl_shader.c
 # NO_BUILD=1: reuse $WORK/gpu_ppu_test (tools/test copies one build to every test)
 if [ -z "$NO_BUILD" ]; then
   gcc ${HOST_CFLAGS:--m32 -malign-double} -O2 -g -fno-strict-aliasing -I"$S" -I"$ROOT/source" -I"$ROOT/third_party/sdl_keys" \
-      -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -DFULL_NATIVE -w $SRCS \
+      ${BIG:+-DGPU_BIG_VIEW} -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -DFULL_NATIVE -w $SRCS \
       "$ROOT/source/gpu_ppu.c" "$ROOT/source/gpu_ppu_ref.c" "$ROOT/source/sm_map.c" "$ROOT/source/sm_warp.c" "$ROOT/source/sm_wide.c" "$ROOT/source/stereo_depth.c" "$ROOT/source/sm_planes.c" "$ROOT/source/game_text.c" "$ROOT/source/modern_controls.c" "$ROOT/source/cheats.c" "$ROOT/source/game_text_screens.c" "$ROOT/source/ui_lang.c" "$ROOT/source/lang_file.c" -DLANG_DIR="\"$ROOT/romfs/lang\"" \
       "$ROOT/tools/gpu-ppu-test/gpu_ppu_test.c" -o "$WORK/gpu_ppu_test" -lm
 fi

@@ -139,9 +139,24 @@ static inline void FillPut(Ppu *ppu, uint16_t adr, uint16_t v) {
   VramPut(ppu, adr, v);
 }
 
+#ifdef GPU_BIG_VIEW
+// ---- A view larger than the tilemaps (GpuPpu_SetBigMap) -----------------------------------
+// The tilemaps hold 512x256 px. For a larger view the blocks of BG1, and of BG2 when it is level data, go to these maps
+// instead, laid out like the tilemaps (a tile's place is its layer position, here modulo 1024 px); VRAM gets only the
+// game's own view.
+static uint16_t g_big[2][kGpuBigMapSide * kGpuBigMapSide];
+static bool g_big_on[2];      // the last frame's, per layer
+static bool g_big_view;       // the view asked for needs them
+static uint16_t g_xbig[kGpuBigMapSide * kGpuBigMapSide];   // the X-ray scope's BG2 (XrayBigMap)
+static bool g_xbig_on;
+const uint16_t *SmWide_BigMap(int layer) {
+  return !g_big_on[layer] ? NULL : layer == 1 && g_xbig_on ? g_xbig : g_big[layer];
+}
+#endif
+
 // One block's four tilemap entries, as UpdateLevelOrBackgroundDataColumn (sm_80.c)
 // derives them from a level data word: tile table entry, bit 10 flips X, bit 11 flips Y.
-static void PutBlock(Ppu *ppu, uint16_t base, int vx, int vy, uint16_t block) {
+static void PutBlock(Ppu *ppu, uint16_t base, int vx, int vy, uint16_t block, uint16_t *big) {
   const TileTable *t = &tile_table.tables[block & 0x3ff];
   uint16_t tl = t->top_left, tr = t->top_right, bl = t->bottom_left, br = t->bottom_right;
   switch (block & 0xc00) {
@@ -161,6 +176,14 @@ static void PutBlock(Ppu *ppu, uint16_t base, int vx, int vy, uint16_t block) {
     break;
   }
   }
+#ifdef GPU_BIG_VIEW
+  if (big) {
+    uint16_t *at = big + (vy & 63) * 2 * kGpuBigMapSide + (vx & 63) * 2;
+    at[0] = tl, at[1] = tr, at[kGpuBigMapSide] = bl, at[kGpuBigMapSide + 1] = br;
+    return;
+  }
+#endif
+  (void)big;
   // 64x32 tilemap: two 32x32 screens; a block is 2x2 tiles.
   const uint16_t adr = base + (vy & 15) * 64 + (vx & 15) * 2 + ((vx & 16) ? 0x400 : 0);
   FillPut(ppu, adr, tl);
@@ -180,7 +203,8 @@ static void PutBlock(Ppu *ppu, uint16_t base, int vx, int vy, uint16_t block) {
 // by the shaken scroll put blocks one column off whenever the shake crossed a block edge,
 // and they showed once the camera brought those columns into view; Ceres escape).
 static void FillLayer(Ppu *ppu, const uint16 *data, uint8 sc, uint16 hofs, uint16 vofs, uint16 base_h,
-                      uint16 base_v, uint16 lx, uint16 ly, bool all_columns) {
+                      uint16 base_v, uint16 lx, uint16 ly, bool all_columns, const int edges[4], uint16_t *big) {
+  const int left = edges[0], right = edges[1], top = edges[2], bottom = edges[3];
   if (!(sc & 1)) return;   // not a 64-column tilemap: not the layout the game streams
   const uint16_t base = (uint16_t)((sc & 0xfc) << 8);
   const int w = room_width_in_blocks, h = room_height_in_blocks;
@@ -190,21 +214,63 @@ static void FillLayer(Ppu *ppu, const uint16 *data, uint8 sc, uint16 hofs, uint1
   // shows; rows j for output rows [-top, 224 + bottom), output row r showing BG row
   // vofs + r + 1.
   const int fx = (base_h & 15) + (int16)(hofs - base_h), fy = (base_v & 15) + (int16)(vofs - base_v);
-  const int k0 = FloorDiv16(fx - g_left), k1 = FloorDiv16(fx + 255 + g_right);
-  const int j0 = FloorDiv16(fy + 1 - g_top), j1 = FloorDiv16(fy + 224 + g_bottom);
+  const int k0 = FloorDiv16(fx - left), k1 = FloorDiv16(fx + 255 + right);
+  const int j0 = FloorDiv16(fy + 1 - top), j1 = FloorDiv16(fy + 224 + bottom);
+#ifdef GPU_BIG_VIEW
+  // A background that scrolls slower than the room has no blocks for all a large view shows beyond the room's first
+  // ones: its pattern goes on, by screens.
+  const bool repeat = g_big_view && data == custom_background;
+#else
+  const bool repeat = false;
+#endif
   for (int k = k0; k <= k1; k++) {
-    const int bx = lx0 + k;
+    int bx = lx0 + k;
+    while (repeat && bx < 0) bx += w >= 32 ? 32 : 16;
+    while (repeat && bx >= w) bx -= w >= 32 ? 32 : 16;
     if (bx < 0 || bx >= w) continue;
     const bool game_column = !all_columns && k >= 0 && k <= 16;
     for (int j = j0; j <= j1; j++) {
       // The game keeps rows 1..14 of its 17 columns (row 15 too, but the view's extra
       // rows below can need that tilemap row for row -1).
       if (game_column && j >= 1 && j <= 14) continue;
-      const int by = ly0 + j;
+      int by = ly0 + j;
+      while (repeat && by < 0) by += h >= 32 ? 32 : 16;
+      while (repeat && by >= h) by -= h >= 32 ? 32 : 16;
       if (by < 0 || by >= h) continue;
-      PutBlock(ppu, base, vx0 + k, vy0 + j, data[by * w + bx]);
+      PutBlock(ppu, base, vx0 + k, vy0 + j, data[by * w + bx], big);
     }
   }
+}
+
+// FillLayer for layer `n` (0 = BG1, 1 = BG2), in VRAM or, when the view does not fit there, in its big map.
+static void FillView(Ppu *ppu, int n, const uint16 *data, uint8 sc, uint16 hofs, uint16 vofs, uint16 base_h, uint16 base_v,
+                     uint16 lx, uint16 ly) {
+  const int view[4] = { g_left, g_right, g_top, g_bottom };
+#ifdef GPU_BIG_VIEW
+  if (g_big_view && (sc & 1)) {
+    // Two blocks more each side: a layer's lines may move on their own (a liquid's waves).
+    static const int kGameView[4] = { 16, 16, 0, 0 };
+    const int view_and_waves[4] = { g_left + 16, g_right + 16, g_top + 16, g_bottom + 16 };
+    uint16_t *big = g_big[n];
+    memset(big, 0xFF, sizeof(g_big[n]));   // kGpuBigMapNone
+    FillLayer(ppu, data, sc, hofs, vofs, base_h, base_v, lx, ly, true, view_and_waves, big);
+    FillLayer(ppu, data, sc, hofs, vofs, base_h, base_v, lx, ly, true, kGameView, NULL);
+    if (g_tw_on) {   // the typewriter's text, which only VRAM has
+      const uint16_t base = (uint16_t)((sc & 0xfc) << 8);
+      const int tx0 = hofs >> 3, ty0 = (vofs + 1) >> 3;
+      for (int ty = ty0; ty <= ty0 + 28; ty++)
+        for (int tx = tx0; tx <= tx0 + 32; tx++) {
+          const uint16_t adr = (base + (ty & 31) * 32 + (tx & 31) + ((tx & 32) ? 0x400 : 0)) & 0x7fff;
+          if (g_tw_keep[adr >> 3] & (1 << (adr & 7)))
+            big[(ty & (kGpuBigMapSide - 1)) * kGpuBigMapSide + (tx & (kGpuBigMapSide - 1))] = ppu->vram[adr];
+        }
+    }
+    g_big_on[n] = true;
+    return;
+  }
+#endif
+  (void)n;
+  FillLayer(ppu, data, sc, hofs, vofs, base_h, base_v, lx, ly, true, view, NULL);
 }
 
 // ---- HUD over the room --------------------------------------------------------------
@@ -358,6 +424,10 @@ static void PublishView(void) {
   g_rtl_wide_margin_right = (uint16)g_right;
   g_rtl_wide_extra_top = (uint16)g_top;
   g_rtl_wide_extra_bottom = (uint16)g_bottom;
+#ifdef GPU_BIG_VIEW
+  g_rtl_tall_top = g_big_view ? (uint16)g_top : 0;
+  g_rtl_tall_bottom = g_big_view ? (uint16)g_bottom : 0;
+#endif
 }
 
 // During a door transition the lean moves from the old room's to the new room's along with
@@ -438,12 +508,21 @@ static void Bg2Shift(void) {
 // game computed before cutting it to the screen (g_rtl_pb_half_width).
 static int16_t g_win2[kPpuCaptureLines][2];
 static bool g_win2_on;
+#ifdef GPU_BIG_VIEW
+static int16_t g_win2_top[kGpuMaxExtraRows + 1][2];
+#endif
 
 static void ExplosionExtent(void) {
   g_win2_on = (power_bomb_explosion_status & 0x8000) != 0;
   if (!g_win2_on) return;
-  const int cx = (int16)(power_bomb_explosion_x_pos - layer1_x_pos);
-  const int cy = (int16)(power_bomb_explosion_y_pos - layer1_y_pos);
+  int cx = (int16)(power_bomb_explosion_x_pos - layer1_x_pos);
+  int cy = (int16)(power_bomb_explosion_y_pos - layer1_y_pos);
+  // The game's tables are for where the explosion was on the screen when it worked them out (CalculatePowerBombHdma-
+  // ObjectTablePtrs): a frame ago, and the afterglow stays there however the camera moves. It leaves that place in its
+  // variables, but for an explosion further than 256 px from the view (-256) or still a point (511).
+  const int tx = (int16)power_bomb_explosion_x_pos_plus_0x100 - 256;
+  const int ty = (((int16)power_bomb_explosion_y_pos_rsub_0x1ff + 256) ^ 0x3FF) - 256;
+  if (ty != -256 && ty != 511) cx = tx, cy = ty;
   for (int y = 0; y < kPpuCaptureLines; y++) {
     const int d = y - 1 - cy, k = d <= 0 ? -d : d - 1;
     if (y == 0 || k > 255) {
@@ -451,10 +530,33 @@ static void ExplosionExtent(void) {
       continue;
     }
     const int w = g_rtl_pb_half_width[k];
+    if (!w) {
+      g_win2[y][0] = kGpuWinNone;
+      continue;
+    }
     g_win2[y][0] = (int16_t)(cx - w);
     g_win2[y][1] = (int16_t)(cx + w + 1);
   }
+#ifdef GPU_BIG_VIEW
+  for (int r = 1; r <= kGpuMaxExtraRows; r++) {   // row -r: line 1 - r
+    const int d = -r - cy, k = d <= 0 ? -d : d - 1;
+    g_win2_top[r][0] = kGpuWinNone;
+    if (k > 255) continue;
+    const int w = g_rtl_pb_half_width[k];
+    if (!w) continue;
+    g_win2_top[r][0] = (int16_t)(cx - w), g_win2_top[r][1] = (int16_t)(cx + w + 1);
+  }
+#endif
 }
+#ifdef GPU_BIG_VIEW
+int SmWide_LiquidRow(void) {
+  if (!g_big_view || !g_filled) return kGpuNoLiquid;
+  if (fx_type != 2 && fx_type != 4 && fx_type != 6) return kGpuNoLiquid;
+  const int16 y = fx_type == 6 ? fx_y_pos : lava_acid_y_pos;
+  return y < 0 ? 0x4000 : y - (int16)layer1_y_pos;   // below 0: a room that has none now, far under the view
+}
+const int16_t (*SmWide_Window2ExtentTop(void))[2] { return g_win2_on ? (const int16_t (*)[2])g_win2_top : NULL; }
+#endif
 
 const int16_t (*SmWide_Window2Extent(void))[2] { return g_win2_on ? (const int16_t (*)[2])g_win2 : NULL; }
 
@@ -540,7 +642,67 @@ static bool g_xsaved;   // margin columns written over BG2's pages: they go back
 
 static int XIdx(int tc, int tr) { return ((tc & 63) >= 32 ? 1024 : 0) + (tr & 31) * 32 + (tc & 31); }
 
+#ifdef GPU_BIG_VIEW
+// The same for a view larger than BG2's pages, in a big map of its own. The scope freezes the room, so it is built once
+// for each place of the view: 30 x 15 blocks at a time, with one more around them for what they spill.
+static void XrayBigMap(Ppu *ppu) {
+  static int key[8];
+  const uint16_t base = (uint16_t)((reg_BG2SC & 0xfc) << 8);
+  const int fx = reg_BG2HOFS & 15, fy = reg_BG2VOFS & 15;
+  const int now[8] = { room_ptr, (int16)layer1_x_pos, (int16)layer1_y_pos, g_left, g_top, g_right, g_bottom, fx | fy << 4 };
+  const bool kept = g_xbig_on && !memcmp(key, now, sizeof(key));
+  enum { kMask = kGpuBigMapSide - 1 };
+  if (!kept) {
+    memcpy(key, now, sizeof(key));
+    memset(g_xbig, 0xFF, sizeof(g_xbig));
+    const int w = room_width_in_blocks, h = room_height_in_blocks;
+    const int bxm = (uint16)(layer1_x_pos + bg1_x_offset) >> 4, bym = (uint16)(layer1_y_pos + bg1_y_offset) >> 4;
+    const int lx0 = FloorDiv16((int16)layer1_x_pos), ly0 = FloorDiv16((int16)layer1_y_pos);
+    const int k0 = FloorDiv16(fx - g_left), k1 = FloorDiv16(fx + 255 + g_right);
+    const int j0 = FloorDiv16(fy + 1 - g_top), j1 = FloorDiv16(fy + 224 + g_bottom);
+    for (int ja = j0; ja <= j1; ja += 15)
+      for (int ka = k0; ka <= k1; ka += 30) {
+        for (int j = -1; j < 15; j++)
+          for (int k = -1; k < 31; k++)
+            for (int d = 0; d < 4; d++) {
+              const int dx = d & 1, dy = d >> 1;
+              const uint16_t e = g_big[0][((2 * (bym + ja + j) + dy) & kMask) * kGpuBigMapSide + ((2 * (bxm + ka + k) + dx) & kMask)];
+              g_xmap[XIdx(2 * (k + 1) + dx, 2 * (j + 1) + dy)] = e == kGpuBigMapNone ? 0 : e;
+            }
+        for (int j = -1; j < 15; j++) {
+          const int lr = ly0 + ja + j;
+          if (lr < 0 || lr >= h) continue;
+          for (int k = -1; k < 31; k++) {
+            const int lc = lx0 + ka + k;
+            if (lc < 0 || lc >= w) continue;
+            const uint16 dst = (uint16)(2 * XIdx(2 * (k + 1), 2 * (j + 1)));
+            if (k == -1 && lc > 0) RtlXrayBuildBlock(g_xmap, 0, dst, (uint16)(lr * w + lc), true);
+            RtlXrayBuildBlock(g_xmap, k == 30 ? 1 : 2, dst, (uint16)(lr * w + lc), false);
+          }
+        }
+        for (int ty = 0; ty < 30 && ty <= 2 * (j1 - ja) + 1; ty++)
+          for (int tx = 0; tx < 60 && tx <= 2 * (k1 - ka) + 1; tx++)
+            g_xbig[((2 * ja + ty) & kMask) * kGpuBigMapSide + ((2 * ka + tx) & kMask)] = g_xmap[XIdx(tx + 2, ty + 2)];
+      }
+  }
+  // The game's own view as it has it in VRAM.
+  for (int ty = 0; ty < 30; ty++)
+    for (int tx = 0; tx < 34; tx++) g_xbig[ty * kGpuBigMapSide + tx] = ppu->vram[(base + XIdx(tx, ty)) & 0x7fff];
+  g_xbig_on = true;
+}
+#endif
+
 static void XrayMargins(Ppu *ppu) {
+#ifdef GPU_BIG_VIEW
+  const bool was_on = g_xbig_on;
+  g_xbig_on = false;
+  if (g_big_view && g_big_on[0] && XrayActive() && g_win1_on && !XrayOff() && (reg_BG2SC & 1)) {
+    g_xbig_on = was_on;
+    XrayBigMap(ppu);
+    g_big_on[1] = true;
+    return;
+  }
+#endif
   // The scope starts a couple of frames before the game has its own BG2 map and cone up; the margins wait for the cone.
   // XrayOff: the switch-off has begun (BG2SC is the room's again).
   if (!XrayActive() || !g_win1_on || XrayOff()) {
@@ -618,8 +780,34 @@ static void ShownEdgesX(int *lo, int *hi) {
   *hi = g_room_still[0] + (last + 1) * 256;
 }
 
+#ifdef GPU_BIG_VIEW
+// The scrolling sky (BG2 in the Landing Site and the ocean) for a view taller than what the game keeps of it in VRAM: from
+// its picture in the ROM, 256 columns that repeat, moved with the camera's row (RoomMainAsm_ScrollingSky); its bands' scroll
+// for the rows that have no line of the game's.
+static uint16_t g_sky_scroll[kGpuMaxExtraRows + 224 + kGpuMaxExtraRows];
+static bool g_sky_on;
+const uint16_t *SmWide_Bg2Rows(void) { return g_sky_on ? g_sky_scroll : NULL; }
+
+static void SkyMap(void) {
+  if (!RtlSkyRow(0)) return;
+  uint16_t *big = g_big[1];
+  memset(big, 0xFF, sizeof(g_big[1]));
+  const int top = (int16)reg_BG2VOFS + 1;
+  for (int ty = (top - g_top) >> 3; ty <= (top + 223 + g_bottom) >> 3; ty++) {
+    const uint8 *row = RtlSkyRow(ty);
+    if (!row) continue;
+    for (int i = 0; i < kGpuBigMapSide; i += 32) memcpy(&big[(ty & (kGpuBigMapSide - 1)) * kGpuBigMapSide + i], row, 64);
+  }
+  for (int r = -g_top; r < 224 + g_bottom; r++) g_sky_scroll[kGpuMaxExtraRows + r] = RtlSkyScroll(top + r);
+  g_big_on[1] = g_sky_on = true;
+}
+#endif
+
 static void BeforePpuDraw(void) {
   g_filled = false;
+#ifdef GPU_BIG_VIEW
+  g_big_on[0] = g_big_on[1] = g_sky_on = false;
+#endif
   ExplosionExtent();
   ConeExtent();
   // A screen shake moves the room on the screen for a frame or two; the lean must not
@@ -673,6 +861,12 @@ static void BeforePpuDraw(void) {
   // The target changes with where the camera is (a side screen that is room at some height and filler at another),
   // so the view slides to it instead of jumping; a new room (a warp, a loaded state) takes it at once.
   int lean = LeanX(edge_lo, edge_hi);
+#ifdef GPU_BIG_VIEW
+  // A view wider than most rooms: the lean goes with the camera at its own pace, or the room slides under the view.
+  static int last_camera;
+  const int moved = abs((int16)layer1_x_pos - last_camera), kLeanStep = 2 + (g_big_view ? moved : 0);
+  last_camera = (int16)layer1_x_pos;
+#endif
   if (g_lean_ok && g_lean_room == room_ptr) {
     const int cur = -g_left;
     lean = lean > cur + kLeanStep ? cur + kLeanStep : lean < cur - kLeanStep ? cur - kLeanStep : lean;
@@ -686,17 +880,20 @@ static void BeforePpuDraw(void) {
   // (a black column behind Samus in C98E, a BG2 pillar drawn ahead of her), so the fill owns them all,
   // but for the typewriter text's words.
   TypewriterSync();
-  FillLayer(ppu, level_data, reg_BG1SC, reg_BG1HOFS, reg_BG1VOFS, bg1_x_offset + layer1_x_pos,
-            bg1_y_offset + layer1_y_pos, layer1_x_pos, layer1_y_pos, true);
+  FillView(ppu, 0, level_data, reg_BG1SC, reg_BG1HOFS, reg_BG1VOFS, bg1_x_offset + layer1_x_pos,
+           bg1_y_offset + layer1_y_pos, layer1_x_pos, layer1_y_pos);
   // BG2 from the level's background data, when the game streams it like BG1 (otherwise it
   // is a fixed background already loaded whole), moved with the parallax shift: then the
   // game's columns are not where the view is, so every column is written.
   // Not when an enemy draws its body in BG2 here (Spore Spawn): the fill wrote the room's
   // background over the boss's tiles in the rows and columns it keeps up to date.
   if (!(layer2_scroll_x & 1) && !(layer2_scroll_y & 1) && g_rtl_enemy_bg2_room != room_ptr)
-    FillLayer(ppu, custom_background, reg_BG2SC, reg_BG2HOFS + g_bg2_dx, reg_BG2VOFS,
-              bg2_x_scroll + layer2_x_pos + g_bg2_dx, bg2_y_scroll + layer2_y_pos, layer2_x_pos + g_bg2_dx,
-              layer2_y_pos, true);
+    FillView(ppu, 1, custom_background, reg_BG2SC, reg_BG2HOFS + g_bg2_dx, reg_BG2VOFS,
+             bg2_x_scroll + layer2_x_pos + g_bg2_dx, bg2_y_scroll + layer2_y_pos, layer2_x_pos + g_bg2_dx,
+             layer2_y_pos);
+#ifdef GPU_BIG_VIEW
+  else if (g_big_view) SkyMap();
+#endif
   XrayMargins(ppu);
   if (g_rtl_wide_hud_over_room) HudSeeThrough(ppu);
   g_filled = true;
@@ -763,6 +960,13 @@ void SmWide_SetView(int margin_x, int extra_top, int extra_bottom, bool hud_over
   g_extra_top = extra_top;
   g_extra_bottom = extra_bottom;
   g_rtl_wide_hud_over_room = hud_over_room;
+#ifdef GPU_BIG_VIEW
+  const bool was_big = g_big_view;
+  // A tilemap's 32 block columns and 16 rows, less the one the scroll may split.
+  g_big_view = 256 + 2 * margin_x > 496 || 224 + extra_top + extra_bottom > 240;
+  if (!g_big_view) g_big_on[0] = g_big_on[1] = g_sky_on = false, g_rtl_tall_top = g_rtl_tall_bottom = 0;
+  else if (!was_big) g_rtl_tall_top = (uint16)g_top, g_rtl_tall_bottom = (uint16)g_bottom;
+#endif
   const bool on = margin_x || extra_top || extra_bottom;
   g_wide_on = on;
   InstallHook();
@@ -822,6 +1026,15 @@ bool SmWide_Bg2Clip(int *x0, int *x1, int *y0, int *y1) {
     *y1 = 4096;
     return true;
   }
+#ifdef GPU_BIG_VIEW
+  // Kraid's body is BG2's tilemap, scrolled to where he is: that copy alone.
+  if (g_big_view && room_ptr == 0xA59F && g_rtl_enemy_bg2_room == room_ptr) {
+    const int h = (reg_BG2SC & 2) ? 512 : 256;
+    *x0 = -(int16)reg_BG2HOFS, *x1 = *x0 + ((reg_BG2SC & 1) ? 512 : 256);
+    *y0 = -1 - (int16)reg_BG2VOFS, *y1 = *y0 + h;
+    return true;
+  }
+#endif
   if (room_ptr != 0xDA60 || enemy_gfx_drawn_hook.bank != 165 || enemy_gfx_drawn_hook.addr != FUNC16(Draygon_Func_36))
     return false;
   const Enemy_Draygon *E = Get_Draygon(0);

@@ -124,9 +124,22 @@ extern bool g_rtl_wide_hud_over_room;
 // 3DS port, WIDE view: rows shown above and below the 224 (PIXEL PERFECT). Widens the
 // sprite pieces' bottom cut (DrawSpritemap) and the enemies' top on-screen check.
 extern uint16 g_rtl_wide_extra_top, g_rtl_wide_extra_bottom;
+// PS Vita port: the same rows when they are many (a view larger than the game's tilemaps, GPU_BIG_VIEW), else 0. They
+// widen the checks that the few rows of the 3DS's PIXEL PERFECT do without.
+extern uint16 g_rtl_tall_top, g_rtl_tall_bottom;
+// Whether an object at screen row `y` (16-bit) passes a check the game does as 0 <= y < `size`.
+static inline bool RtlTallRow(uint16 y, int size) {
+  return y < size || ((g_rtl_tall_top | g_rtl_tall_bottom) && (int16)y >= -(int)g_rtl_tall_top && (int16)y < size + (int)g_rtl_tall_bottom);
+}
+// The same for the columns and the WIDE margins, only in such a view.
+static inline bool RtlTallColumn(uint16 x, int size);
 // Whether a sprite at screen x (the game's 16-bit sum, as in `((x + 128) & 0xFE00) == 0`) is drawn:
 // -128 <= x < 384, widened by the WIDE margins (a margin may be wider than the 128 px the test allows
 // on the left, 128 on the right). The original test with WIDE off.
+static inline bool RtlTallColumn(uint16 x, int size) {
+  return x < size || ((g_rtl_tall_top | g_rtl_tall_bottom) && (int16)x >= -(int)g_rtl_wide_margin_left &&
+                      (int16)x < size + (int)g_rtl_wide_margin_right);
+}
 static inline bool RtlSpriteXInRange(uint16 x) {
   const int16 v = (int16)x;
   return ((x + 128) & 0xFE00) == 0 || (v >= -128 - (int)g_rtl_wide_margin_left && v < 384 + (int)g_rtl_wide_margin_right);
@@ -351,6 +364,30 @@ static inline void RtlOamTag(int idx, int x, int y, bool hidden) {
   if (dy >= 128) dy -= 256;
   g_rtl_oam_x[i] = (int16)(g_rtl_oam_anchor_x + dx);
   g_rtl_oam_y[i] = hidden ? kRtlOamHiddenY : (int16)(g_rtl_oam_anchor_y + dy);
+}
+
+// PS Vita port, a tall view: the anchor of an object the game draws without one (and only in such a view, so nothing
+// changes without it), and the tag of a single sprite (OAM byte offset `idx`) whose screen position is whole.
+static inline void RtlTallAnchor(int x, int y) {
+  if (g_rtl_tall_top | g_rtl_tall_bottom) RtlOamSetAnchor((int16)x, (int16)y);
+}
+static inline void RtlTallAnchorEnd(void) {
+  if (g_rtl_tall_top | g_rtl_tall_bottom) RtlOamClearAnchor();
+}
+void RtlTallTrail(int idx, uint16 x, uint16 y);
+// PS Vita port: the scrolling sky (Landing Site, the ocean): the 32 tilemap entries of its picture at row `ty` (tiles from the
+// room's top), NULL outside it or in any other room; and BG2's horizontal scroll at level row `y`.
+const uint8 *RtlSkyRow(int ty);
+uint16 RtlSkyScroll(int y);
+
+// PS Vita port, a tall view (g_rtl_tall_top / bottom): whether a piece of an anchored object, stored with Y `y`, is in
+// it. -1: the game's own rule decides (no such view, or no anchor).
+static inline int RtlTallPiece(int y) {
+  if (!(g_rtl_tall_top | g_rtl_tall_bottom) || g_rtl_oam_anchor_x == kRtlOamUnknown) return -1;
+  int dy = (y - g_rtl_oam_anchor_y) & 0xff;
+  if (dy >= 128) dy -= 256;
+  const int row = g_rtl_oam_anchor_y + dy;
+  return row > -(int)g_rtl_tall_top - 16 && row < 224 + (int)g_rtl_tall_bottom;
 }
 
 void RtlReset(int mode);

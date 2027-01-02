@@ -455,7 +455,7 @@ void DrawEprojs(uint16 k, Point16U pt) {  // 0x8683D6
     uint16 v3 = pt.y + eproj_y_pos[v1] - layer1_y_pos;
     uint16 r18 = v3;
     if ((v3 & 0xFF00) != 0) {
-      if (((v3 + 128) & 0xFE00) == 0)
+      if (((v3 + 128) & 0xFE00) == 0 || RtlTallRow(v3, 256))
         DrawEprojSpritemapWithBaseTileOffscreen(0x8D, v2, r20, r18, r26, R28);
     } else {
       DrawEprojSpritemapWithBaseTile(0x8D, v2, r20, r18, r26, R28);
@@ -2565,12 +2565,12 @@ static bool EprojIsOutsideWindow(uint16 k) {
   int v1 = k >> 1;
   return EprojIsOutsideWindowX(k)
     || (int16)(eproj_y_pos[v1] - layer1_y_pos + EprojWideSlack(g_rtl_wide_extra_top)) < 0
-    || (int16)(layer1_y_pos + 256 - eproj_y_pos[v1]) < 0;
+    || (int16)(layer1_y_pos + 256 + g_rtl_tall_bottom - eproj_y_pos[v1]) < 0;
 }
 
 void Eproj_DeleteIfYposOutside(uint16 k) {  // 0x86B5B9
   int v1 = k >> 1;
-  if ((int16)(eproj_y_pos[v1] - layer1_y_pos) >= 288)
+  if ((int16)(eproj_y_pos[v1] - layer1_y_pos) >= 288 + g_rtl_tall_bottom)
     eproj_id[v1] = 0;
 }
 
@@ -4370,7 +4370,7 @@ static uint16 CheckIfEprojIsOffScreen(uint16 k) {  // 0x86E6E0
   if ((int16)(eproj_x_pos[v1] - layer1_x_pos + EprojWideSlack(g_rtl_wide_margin_left)) >= 0) {
     if ((int16)(eproj_x_pos[v1] - (layer1_x_pos + 256 + EprojWideSlack(g_rtl_wide_margin_right))) < 0
         && (int16)(eproj_y_pos[v1] - layer1_y_pos + EprojWideSlack(g_rtl_wide_extra_top)) >= 0) {
-      if ((int16)(eproj_y_pos[v1] - (layer1_y_pos + 256)) < 0)
+      if ((int16)(eproj_y_pos[v1] - (layer1_y_pos + 256 + g_rtl_tall_bottom)) < 0)
         return 0;
     }
   }

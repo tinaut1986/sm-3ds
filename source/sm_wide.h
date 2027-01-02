@@ -75,6 +75,14 @@ void SmWide_RoomRect(int *x0, int *y0, int *x1, int *y1);
 // The power bomb's (and crystal flash's) real outline per captured line, for
 // GpuPpu_SetWindow2Extent; NULL when there is no explosion.
 const int16_t (*SmWide_Window2Extent(void))[2];
+#ifdef GPU_BIG_VIEW
+const int16_t (*SmWide_Window2ExtentTop(void))[2];   // GpuPpu_SetWindow2ExtentTop
+// The last frame's blocks of BG1 (0) or BG2 (1) for GpuPpu_SetBigMap, when the view is larger than the tilemaps; NULL: the
+// tilemap in VRAM has them all.
+const uint16_t *SmWide_BigMap(int layer);
+int SmWide_LiquidRow(void);   // GpuPpu_SetLiquid
+const uint16_t *SmWide_Bg2Rows(void);   // GpuPpu_SetBg2Rows
+#endif
 
 // The X-ray scope's (or a security eye's) cone per captured line for GpuPpu_SetWindowCone,
 // when one was drawn this frame (and the window it uses); NULL otherwise.

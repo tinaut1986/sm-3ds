@@ -2673,6 +2673,16 @@ RtlWarpLoad g_rtl_warp_load;
 uint16 g_rtl_wide_margin_left, g_rtl_wide_margin_right;
 bool g_rtl_wide_hud_over_room;
 uint16 g_rtl_wide_extra_top, g_rtl_wide_extra_bottom;
+uint16 g_rtl_tall_top, g_rtl_tall_bottom;
+// The trail's sprites are written as two words, the X over the Y's byte: a column past 255 also needs its 9th bit.
+void RtlTallTrail(int idx, uint16 x, uint16 y) {
+  if (!(g_rtl_tall_top | g_rtl_tall_bottom)) return;
+  OamEnt *oam = gOamEnt(idx);
+  oam->xcoord = (uint8)x, oam->ycoord = (uint8)y;
+  oam_ext[idx >> 5] |= ((x & 0x100) >> 8) << (2 * ((idx >> 2) & 7));
+  const int i = (idx >> 2) & 127;
+  g_rtl_oam_x[i] = (int16)x, g_rtl_oam_y[i] = (int16)y, g_rtl_oam_hud[i] = 0;
+}
 uint16 g_rtl_enemy_bg2_room;
 int16 g_rtl_oam_x[128], g_rtl_oam_y[128];
 int16 g_rtl_oam_anchor_x = kRtlOamUnknown, g_rtl_oam_anchor_y = kRtlOamUnknown;

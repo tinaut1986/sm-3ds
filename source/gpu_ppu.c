@@ -103,6 +103,12 @@ static const int16_t (*g_win2_ext)[2];
 
 void GpuPpu_SetWindow2Extent(const int16_t (*ext)[2]) { g_win2_ext = ext; }
 
+#ifdef GPU_BIG_VIEW
+static const int16_t (*g_win2_top)[2];
+static const int16_t *g_win2_row;   // the row above line 1 being built as line 1 (ConeTopRows)
+void GpuPpu_SetWindow2ExtentTop(const int16_t (*ext)[2]) { g_win2_top = ext; }
+#endif
+
 static const int16_t (*g_cone)[2];
 static int g_cone_window;
 
@@ -137,6 +143,16 @@ static bool WinCone(const PpuLineState *st, int w, int line, int *l, int *r) {
 // screen as SM's power bomb cuts it (wholly off one side: left 255 / right 254, or left 1
 // / right 0).
 static bool Win2Extent(const PpuLineState *st, int line, int *l, int *r) {
+#ifdef GPU_BIG_VIEW
+  // Rows beyond the game's own lines: no registers of their own, the extent is all there is.
+  const int16_t *free_row = g_win2_row ? g_win2_row : g_win2_ext && line > kGpuRows ? g_win2_ext[line] : NULL;
+  if (free_row) {
+    const int a = free_row[0] == kGpuWinNone ? 0 : free_row[0], b = free_row[0] == kGpuWinNone ? 0 : free_row[1];
+    *l = a < g_x0 ? g_x0 : a > g_x1 ? g_x1 : a;
+    *r = b > g_x1 ? g_x1 : b < *l ? *l : b;
+    return true;
+  }
+#endif
   if (!g_win2_ext || g_win2_ext[line][0] == kGpuWinNone) return false;
   const int x0 = g_win2_ext[line][0], x1 = g_win2_ext[line][1];
   int wl, wr;
@@ -462,6 +478,20 @@ static uint32_t DecodeTile(uint16_t *dst, const Ppu *ppu, int base, int bpp, con
 // go to a texture of that plane (and priority), created when a tile first needs it.
 
 enum { kSurfaces = 8, kGpuXPlanes = 8 };
+// Tiles each way a surface may have: a tilemap's 64, or a big map's (GpuPpu_SetBigMap).
+#ifdef GPU_BIG_VIEW
+enum { kMapSide = kGpuBigMapSide };
+static const uint16_t *g_big_map[2];
+void GpuPpu_SetBigMap(int layer, const uint16_t *map) { g_big_map[layer] = map; }
+static inline const uint16_t *BigMap(int layer) { return layer < 2 ? g_big_map[layer] : NULL; }
+static int g_liquid = kGpuNoLiquid;
+void GpuPpu_SetLiquid(int row) { g_liquid = row; }
+static const uint16_t *g_bg2_rows;
+void GpuPpu_SetBg2Rows(const uint16_t *hscroll) { g_bg2_rows = hscroll; }
+#else
+enum { kMapSide = 64 };
+static inline const uint16_t *BigMap(int layer) { (void)layer; return NULL; }
+#endif
 static int (*g_slot_planes)(int layer, int tw, int th, uint8_t *grid);
 void GpuPpu_SetSlotPlanes(int (*slot_planes)(int layer, int tw, int th, uint8_t *grid)) { g_slot_planes = slot_planes; }
 
@@ -472,6 +502,7 @@ typedef struct {
   uint32_t last_frame;
   uint16_t tilemap, tiles;
   bool wider, higher;
+  bool big;                // drawn from a big map (GpuPpu_SetBigMap), not from the tilemap in VRAM
   int bpp;
   GpuTex tex[2];           // [0] priority 0, [1] priority 1
   GpuTex xtex[kGpuXPlanes][2];   // [StereoPlane + 1 - 1][priority]: tiles sent to that plane; px NULL = not created
@@ -480,14 +511,14 @@ typedef struct {
   // What each texture holds, so a texture with nothing to draw costs no quad (every pixel of a quad
   // is paid by the GPU, transparent or not): per tile 0 = nothing visible, else 1 + the texture it was
   // decoded into ((plane) * 2 + priority, as TileChoice), and how many tiles each texture has.
-  uint8_t ne[64 * 64];
+  uint8_t ne[kMapSide * kMapSide];
   uint16_t occ[(kGpuXPlanes + 1) * 2];
   uint16_t cuse[1024];       // the colours (bit per index) each char uses, valid when cuse_frame is this frame's
   uint32_t cuse_frame[1024];
-  uint8_t pend[64 * 64];   // a tile whose char data changed and whose decode was deferred (GpuPpu_SetDeferTiles)
+  uint8_t pend[kMapSide * kMapSide];   // a tile whose char data changed and whose decode was deferred (GpuPpu_SetDeferTiles)
   int pend_count;
   int cursor;              // the tilemap row the next frame starts the deferred tiles from
-  uint16_t map[64 * 64];   // tilemap entries the textures were decoded from
+  uint16_t map[kMapSide * kMapSide];   // tilemap entries the textures were decoded from
 } Surface;
 
 static Surface g_surf[kSurfaces];
@@ -516,13 +547,13 @@ static uint32_t g_memo_gen = 1;
 
 static uint32_t g_frame_no;
 
-static uint32_t SurfaceKey(const BgLayer *bg, int bpp) {
-  return (uint32_t)bg->tilemapAdr | (uint32_t)bg->tilemapWider << 16 | (uint32_t)bg->tilemapHigher << 17 |
+static uint32_t SurfaceKey(const BgLayer *bg, int bpp, int layer) {
+  return (BigMap(layer) ? 1u << 23 | (uint32_t)layer << 24 : 0) | (uint32_t)bg->tilemapAdr | (uint32_t)bg->tilemapWider << 16 | (uint32_t)bg->tilemapHigher << 17 |
          (uint32_t)(bg->tileAdr >> 12) << 18 | (uint32_t)(bpp == 2) << 22;
 }
 
-static int SurfaceW(const Surface *s) { return s->wider ? 512 : 256; }
-static int SurfaceH(const Surface *s) { return s->higher ? 512 : 256; }
+static int SurfaceW(const Surface *s) { return s->big ? kMapSide * 8 : s->wider ? 512 : 256; }
+static int SurfaceH(const Surface *s) { return s->big ? kMapSide * 8 : s->higher ? 512 : 256; }
 
 static uint16_t MapAddr(const Surface *s, int tx, int ty) {
   int a = s->tilemap + (ty & 31) * 32 + (tx & 31);
@@ -559,8 +590,8 @@ static GpuTex *ExtraTex(Surface *s, int pl, int prio) {
   return t;
 }
 
-static Surface *GetSurface(const BgLayer *bg, int bpp) {
-  const uint32_t key = SurfaceKey(bg, bpp);
+static Surface *GetSurface(const BgLayer *bg, int bpp, int layer) {
+  const uint32_t key = SurfaceKey(bg, bpp, layer);
   Surface *lru = NULL;
   for (int i = 0; i < kSurfaces; i++) {
     Surface *s = &g_surf[i];
@@ -575,6 +606,7 @@ static Surface *GetSurface(const BgLayer *bg, int bpp) {
   lru->tiles = bg->tileAdr;
   lru->wider = bg->tilemapWider;
   lru->higher = bg->tilemapHigher;
+  lru->big = BigMap(layer) != NULL;
   lru->bpp = bpp;
   for (int i = 0; i < 2; i++) {
     if (!GpuBackend_TexCreate(&lru->tex[i], SurfaceW(lru), SurfaceH(lru))) {
@@ -693,7 +725,7 @@ static void DecodeBgTile(Surface *s, const Ppu *ppu, int tx, int ty, uint16_t e,
   g_stats.tiles_decoded++;
   // Which texture the tile ended up in (the layer's own when the plane's could not be made).
   const int where = own || plane == 0 ? plane * 2 + prio : prio;
-  uint8_t *ne = &s->ne[ty * 64 + tx];
+  uint8_t *ne = &s->ne[ty * kMapSide + tx];
   if (*ne) s->occ[*ne - 1]--;
   *ne = visible ? (uint8_t)(1 + where) : 0;
   if (visible) s->occ[where]++;
@@ -712,7 +744,8 @@ static void SyncSurface(Surface *s, const Ppu *ppu, int layer) {
   const int tw = SurfaceW(s) >> 3, th = SurfaceH(s) >> 3;
   uint8_t grid[64 * 64];
   bool fixes = false;
-  if (g_slot_planes && layer < 2) fixes = g_slot_planes(layer + 1, tw, th, grid) > 0;
+  const uint16_t *big = s->big ? BigMap(layer) : NULL;
+  if (g_slot_planes && layer < 2 && !s->big) fixes = g_slot_planes(layer + 1, tw, th, grid) > 0;
   if (!fixes && s->xcount) {   // the room has none now: the tiles go back to the layer's own textures
     FreeExtras(s);
     s->fresh = true;
@@ -721,7 +754,7 @@ static void SyncSurface(Surface *s, const Ppu *ppu, int layer) {
     // Nothing it reads changed: its tilemap, any of its 1024 chars, its palettes.
     bool pal = false;
     for (int i = 0; i < 8; i++) pal |= s->bpp == 4 ? g_pal4_dirty[i] : g_pal2_dirty[i];
-    if (!pal && !s->pend_count && !RangeDirty(s->tilemap, tw * th) && !RangeDirty(s->tiles, 1024 * (s->bpp == 4 ? 16 : 8))) {
+    if (!pal && !s->pend_count && (big ? !memcmp(big, s->map, sizeof(s->map)) : !RangeDirty(s->tilemap, tw * th)) && !RangeDirty(s->tiles, 1024 * (s->bpp == 4 ? 16 : 8))) {
       s->last_frame = g_frame_no;
       return;
     }
@@ -735,12 +768,22 @@ static void SyncSurface(Surface *s, const Ppu *ppu, int layer) {
   for (int k = 0; k < th; k++) {
     const int ty = (s->cursor + k) % th;   // the deferred tiles go on from where the last frame stopped
     for (int tx = 0; tx < tw; tx++) {
-      const int ti = ty * 64 + tx;
-      const uint16_t e = ppu->vram[MapAddr(s, tx, ty)];
+      const int ti = ty * kMapSide + tx, si = (ty & 63) * 64 + (tx & 63);
+      const uint16_t e = big ? big[ti] : ppu->vram[MapAddr(s, tx, ty)];
       uint16_t *m = &s->map[ti];
-      const uint8_t pl = fixes ? grid[ti] : 0;
+#ifdef GPU_BIG_VIEW
+      if (big && e == kGpuBigMapNone) {   // out of the view: forgotten, and decoded whole when it comes back
+        if (s->fresh || *m != e) {
+          if (s->ne[ti]) s->occ[s->ne[ti] - 1]--, s->ne[ti] = 0;
+          if (s->pend[ti]) s->pend[ti] = 0, s->pend_count--;
+          *m = e;
+        }
+        continue;
+      }
+#endif
+      const uint8_t pl = fixes ? grid[si] : 0;
       const bool cd = !s->fresh && CharDirty(s, e), pd = !s->fresh && PalDirty(s, e) && PalAffects(s, ppu, e);
-      const bool moved = s->fresh || e != *m || pl != s->slot_plane[ti];
+      const bool moved = s->fresh || e != *m || pl != s->slot_plane[si];
       if (!moved && !cd && !pd && !s->pend[ti]) continue;
       // Only the char data (an animated tile) or, if asked for, a small palette cycle changed: it may wait for a later frame.
       if (!moved && (!pd || (g_defer_pal && PalSmall(s, e))) && g_defer_cap > 0) {
@@ -756,11 +799,11 @@ static void SyncSurface(Surface *s, const Ppu *ppu, int layer) {
       if (s->fresh) g_stats.tiles_fresh++;
       else if (e != *m) g_stats.tiles_map++;
       else if (pd) g_stats.tiles_pal++;
-      else if (pl != s->slot_plane[ti]) g_stats.tiles_plane++;
+      else if (pl != s->slot_plane[si]) g_stats.tiles_plane++;
       else g_stats.tiles_char++;
-      const int prev = s->fresh ? -1 : TileChoice(*m, s->slot_plane[ti]);
+      const int prev = s->fresh || (big && *m == 0xFFFF) ? -1 : TileChoice(*m, s->slot_plane[si]);
       *m = e;
-      s->slot_plane[ti] = pl;
+      s->slot_plane[si] = pl;
       DecodeBgTile(s, ppu, tx, ty, e, pl, prev);
     }
   }
@@ -1112,6 +1155,13 @@ static const char *BuildSprites(const Ppu *ppu, const PpuLineState *st) {
     // below the screen or parked at y 0xF0 wrapped to the top (Ceres: stray pieces there).
     // The price: a piece above the top edge shows only once it is fully on screen.
     if (g_no_sprite_wrap) no_wrap = true;
+#ifdef GPU_BIG_VIEW
+    // Many rows below the view: an entry whose place is not known is only where the SNES shows it, or parked.
+    if (!full && g_extra_top + g_extra_bottom > 32 && y >= kGpuRows) {
+      if (y == 0xf0) continue;
+      y -= 256;
+    }
+#endif
     // Visible on rows y .. y+size-1, wrapping at 256 (unless no_wrap); rows 224+ (plus the
     // extra rows) are not shown.
     if (no_wrap ? (y + size <= -g_extra_top || y >= kGpuRows + g_extra_bottom)
@@ -1305,7 +1355,7 @@ static uint32_t g_composed[3][kPpuCaptureLines];   // frame number each screen-t
 
 // One BG layer over the band's lines [l0, l1] (output rows l0-1 .. l1-1).
 static const char *EmitBgQuads(const Ppu *ppu, const PpuLineCapture *cap, int layer, int l0, int l1, bool math, int scr) {
-  Surface *s = GetSurface(&cap->line[l0].bgLayer[layer], layer < 2 ? 4 : 2);
+  Surface *s = GetSurface(&cap->line[l0].bgLayer[layer], layer < 2 ? 4 : 2, layer);
   if (!s) return "out of texture memory";
   SyncSurface(s, ppu, layer);
   // Columns this layer covers (the band's last output row is l1-1).
@@ -1363,7 +1413,7 @@ static const char *EmitBgQuads(const Ppu *ppu, const PpuLineCapture *cap, int la
     g_quad_plane = 0;
     return NULL;
   }
-  if (s->xcount) return "too many quads for tile fixes";   // the composed rows below only know the layer's own textures
+  if (s->xcount || s->big) return "too many quads for tile fixes";   // the composed rows below only know the layer's own textures
   const int w = SurfaceW(s) - 1, h = SurfaceH(s) - 1;
   // Screen column x (from vx0) is texture column x - vx0.
   const int view_w = vx1 - vx0;
@@ -1731,6 +1781,110 @@ static bool EmitCwRects(GpuFrame *out, int l0, int l1) {
 // liquid room the air, then its surface) or the second page of a 64-row map (32-63: the liquid's body).
 static int Bg3Part(int row) { return row < 4 ? 0 : row < 32 ? 1 : 2; }
 
+#ifdef GPU_BIG_VIEW
+// The row of the FX layer's 64-row map that shows `m` rows below the liquid's surface (row 256 of the map: the air over
+// it, its body under it, one pattern of 32 rows).
+static int LiquidMapRow(int m) { return m < -16 ? 128 + (m & 31) : m < 64 ? 256 + m : 288 + (m & 31); }
+
+// The surface's row as the captured lines have it: the game works the scroll out from the camera, maybe a frame earlier.
+static int LiquidRow(const PpuLineCapture *cap) {
+  const int v = cap->line[kGpuRows].bgLayer[2].vScroll & 0x1ff;
+  if (g_liquid > 0) return g_liquid < 256 && v && v < 256 ? 255 - v : g_liquid;
+  int d = ((31 - (v & 31)) - g_liquid) & 31;
+  if (d >= 16) d -= 32;
+  return g_liquid + d;
+}
+
+// How BG2's row `r` above the view is scrolled against its first line.
+static void Bg2RowShift(const PpuLineCapture *cap, int surface, int r, int *dh, int *dv) {
+  const BgLayer *first_line = &cap->line[1].bgLayer[1];
+  *dh = *dv = 0;
+  if (g_bg2_rows) {
+    *dh = (int16_t)(g_bg2_rows[kGpuMaxExtraRows + r] - first_line->hScroll);
+  } else if (r - 16 >= surface) {
+    const BgLayer *wave = &cap->line[65 + (r & 15)].bgLayer[1];
+    *dh = (int16_t)(wave->hScroll - first_line->hScroll), *dv = (int16_t)(wave->vScroll - first_line->vScroll);
+  }
+}
+
+// BG2 over the `n` rows above the view when its lines move each on its own (the sky's bands, the waves under a liquid's
+// surface): a quad for each run of rows with the same scroll, from the band's quads at row 0. False: nothing of the sort.
+static bool Bg2TopRows(GpuFrame *out, GpuBand *b, const PpuLineCapture *cap, int n) {
+  const int surface = g_liquid != kGpuNoLiquid ? LiquidRow(cap) : 1;
+  if (!g_bg2_rows && surface > 0) return false;
+  static GpuQuad fresh[kGpuMaxExtraRows * 2];
+  for (int s = 0; s < 2; s++) {
+    const int first = s ? b->sub_first : b->main_first, count = s ? b->sub_count : b->main_count;
+    int nf = 0;
+    for (int q = first; q < first + count; q++) {
+      const GpuQuad *qd = &out->quads[q];
+      if ((qd->flags & (kGpuQuadObj | kGpuQuadAffine)) || qd->y != 0 ||
+          (qd->level != kBgLevel[1][0] && qd->level != kBgLevel[1][1]))
+        continue;
+      int dh = 0, dv = 0;
+      for (int r = -1, end = 0; r >= -n - 1; r--) {   // rows [r + 1, end) share dh and dv
+        int h = 0, v = 0;
+        if (r >= -n) Bg2RowShift(cap, surface, r, &h, &v);
+        if (r == -1) dh = h, dv = v;
+        if (r >= -n && h == dh && v == dv) continue;
+        if (nf < (int)(sizeof(fresh) / sizeof(fresh[0]))) {
+          GpuQuad *e = &fresh[nf++];
+          *e = *qd;
+          e->y = (int16_t)(r + 1), e->h = (int16_t)(end - r - 1);
+          e->sx = (int16_t)(qd->sx + dh), e->sy = (int16_t)(qd->sy + r + 1 + dv);
+        }
+        end = r + 1, dh = h, dv = v;
+      }
+    }
+    if (!nf || out->quad_count + nf > kGpuMaxQuads) continue;
+    const int at = first + count;
+    memmove(&out->quads[at + nf], &out->quads[at], (size_t)(out->quad_count - at) * sizeof(GpuQuad));
+    memcpy(&out->quads[at], fresh, (size_t)nf * sizeof(GpuQuad));
+    out->quad_count += nf;
+    if (s) b->sub_count += nf;
+    else b->main_count += nf, b->sub_first += nf;
+  }
+  return true;
+}
+
+// The liquid, or the air over it (opaque too: where the layer is not, colour math takes the fixed colour), on the `n` rows
+// above the view: the band's BG3 quads at row 0 are the models. A liquid's waves move each line sideways, with a period of 16 lines.
+static void LiquidTopRows(GpuFrame *out, GpuBand *b, const PpuLineCapture *cap, int n) {
+  const int surface = LiquidRow(cap);
+  static GpuQuad fresh[kGpuMaxExtraRows * 2];
+  for (int s = 0; s < 2; s++) {
+    const int first = s ? b->sub_first : b->main_first, count = s ? b->sub_count : b->main_count;
+    int nf = 0;
+    for (int q = first; q < first + count; q++) {
+      const GpuQuad *qd = &out->quads[q];
+      if ((qd->flags & (kGpuQuadObj | kGpuQuadAffine)) || qd->y != 0 ||
+          (qd->level != kBgLevel[2][0] && qd->level != kBgLevel[2][1]))
+        continue;
+      const int h1 = cap->line[1].bgLayer[2].hScroll;
+      for (int r = -n; r < 0;) {
+        const int m = r - surface;
+        const int sy = LiquidMapRow(m), h = m < -16 ? h1 : cap->line[65 + (r & 15)].bgLayer[2].hScroll;
+        int end = r + 1;
+        while (end < 0 && LiquidMapRow(end - surface) == sy + end - r &&
+               (end - surface < -16 ? h1 : cap->line[65 + (end & 15)].bgLayer[2].hScroll) == h) end++;
+        if (nf == (int)(sizeof(fresh) / sizeof(fresh[0]))) break;
+        GpuQuad *e = &fresh[nf++];
+        *e = *qd;
+        e->y = (int16_t)r, e->h = (int16_t)(end - r), e->sy = (int16_t)sy, e->sx = (int16_t)(qd->sx + h - h1);
+        r = end;
+      }
+    }
+    if (!nf || out->quad_count + nf > kGpuMaxQuads) continue;
+    const int at = first + count;
+    memmove(&out->quads[at + nf], &out->quads[at], (size_t)(out->quad_count - at) * sizeof(GpuQuad));
+    memcpy(&out->quads[at], fresh, (size_t)nf * sizeof(GpuQuad));
+    out->quad_count += nf;
+    if (s) b->sub_count += nf;
+    else b->main_count += nf, b->sub_first += nf;
+  }
+}
+#endif
+
 // The extra rows above (`up`) or below the 224: BG quads and colour window rectangles
 // touching that edge grow by `n` rows with the same scroll (their texel rows go on).
 // Sprites were emitted over the extra rows already; mode 7 rows and composed layers are
@@ -1738,7 +1892,16 @@ static int Bg3Part(int row) { return row < 4 ? 0 : row < 32 ? 1 : 2; }
 // in the HUD's map, that many rows (FxSharesHudMap); where the rows above its first line belong to
 // another part of the map (Bg3Part), the quad gets one more over the extra rows that repeats its own
 // first tile row instead (the FX's body is one tile repeated, issue #50).
-static void ExtendBand(GpuFrame *out, GpuBand *b, bool up, int n, bool keep_bg3, int fx_rows) {
+static void ExtendBand(GpuFrame *out, GpuBand *b, bool up, int n, bool keep_bg3, int fx_rows, const PpuLineCapture *cap) {
+  bool keep_bg2 = false;
+#ifdef GPU_BIG_VIEW
+  keep_bg2 = up && Bg2TopRows(out, b, cap, n);
+  if (up && !keep_bg3 && g_liquid != kGpuNoLiquid) {
+    LiquidTopRows(out, b, cap, n);
+    keep_bg3 = true;
+  }
+#endif
+  (void)cap;
   if (up && fx_rows && !keep_bg3) {
     // Both screens: under the HUD the FX layer is on the subscreen (SynthHudLine).
     for (int s = 0; s < 2; s++)
@@ -1755,17 +1918,25 @@ static void ExtendBand(GpuFrame *out, GpuBand *b, bool up, int n, bool keep_bg3,
         qd0->y -= n, qd0->h += n, qd0->sy -= n;
         continue;
       }
-      if (out->quad_count >= kGpuMaxQuads) break;
+#ifdef GPU_BIG_VIEW
+      const int strips = (n + 7) / 8;   // one a tile row: more rows than a strip would reach the other part too
+#else
+      const int strips = 1;
+#endif
+      if (out->quad_count + strips > kGpuMaxQuads) break;
       const GpuQuad qd = *qd0;
       // In its list, after its quads: for the main one the sub screen's move up one.
       const int at = s ? b->sub_first + b->sub_count : b->main_first + b->main_count;
-      memmove(&out->quads[at + 1], &out->quads[at], (size_t)(out->quad_count - at) * sizeof(GpuQuad));
-      out->quad_count++;
-      if (s) b->sub_count++;
-      else b->main_count++, b->sub_first++;
-      GpuQuad *extra = &out->quads[at];
-      *extra = qd;
-      extra->y = (int16_t)-n, extra->h = (int16_t)n, extra->sy = (int16_t)(qd.sy + 8 - n);
+      memmove(&out->quads[at + strips], &out->quads[at], (size_t)(out->quad_count - at) * sizeof(GpuQuad));
+      out->quad_count += strips;
+      if (s) b->sub_count += strips;
+      else b->main_count += strips, b->sub_first += strips;
+      for (int k = 0; k < strips; k++) {
+        GpuQuad *extra = &out->quads[at + k];
+        const int top = strips == 1 || 8 * k + 8 > n ? n : 8 * k + 8;
+        *extra = qd;
+        extra->y = (int16_t)-top, extra->h = (int16_t)(top - 8 * k), extra->sy = (int16_t)(qd.sy + 8 * k + 8 - top);
+      }
     }
     keep_bg3 = true;   // BG3's quads are done
   }
@@ -1779,6 +1950,7 @@ static void ExtendBand(GpuFrame *out, GpuBand *b, bool up, int n, bool keep_bg3,
       if (t >= &g_screen_tex[0][0] && t <= &g_screen_tex[2][1]) continue;
       // BG3 (levels 1 and 15) in a band that keeps it narrow: the HUD, nothing above it.
       if (keep_bg3 && (qd->level == kBgLevel[2][0] || qd->level == kBgLevel[2][1])) continue;
+      if (keep_bg2 && (qd->level == kBgLevel[1][0] || qd->level == kBgLevel[1][1])) continue;
       if (up && qd->y == 0) qd->y -= n, qd->h += n, qd->sy -= n;
       else if (!up && qd->y + qd->h == kGpuRows) qd->h += n;
     }
@@ -1805,7 +1977,12 @@ static bool IsBg12(const GpuQuad *q) {
 }
 
 static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLineCapture *cap, int n) {
-  if (!g_cone || !cap || g_cone[1][0] == kGpuWinNone || g_cone[2][0] == kGpuWinNone) return;
+  const bool has_cone = g_cone && cap && g_cone[1][0] != kGpuWinNone && g_cone[2][0] != kGpuWinNone;
+#ifdef GPU_BIG_VIEW
+  if (!has_cone && !(g_win2_top && g_win2_ext && cap)) return;   // the explosion's rows are worked out the same way
+#else
+  if (!has_cone) return;
+#endif
   // Undo the stretch of the rectangles ExtendBand moved up.
   for (int i = b->cw_first; i < b->cw_first + b->cw_count; i++)
     if (out->cw[i].y == -n) out->cw[i].y = 0, out->cw[i].h -= n;
@@ -1820,14 +1997,27 @@ static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLine
     else if (q >= b->sub_first && IsBg3(qd))
       qd->h = 0;   // drawn again below
   }
+#ifdef GPU_BIG_VIEW
+  // The rows LiquidTopRows and Bg2TopRows made are made again below, cut.
+  const int liquid = g_liquid != kGpuNoLiquid ? LiquidRow(cap) : kGpuNoLiquid;
+  for (int q = b->main_first; q < b->sub_first + b->sub_count; q++) {
+    GpuQuad *qd = &out->quads[q];
+    if (!(qd->flags & kGpuQuadObj) && qd->y < 0 && qd->y + qd->h <= 0 && (IsBg12(qd) || IsBg3(qd))) qd->h = 0;
+  }
+#endif
   LineInfo *info1 = (LineInfo *)&g_info[1];
   const LineInfo info1_saved = *info1;
   static int16_t cone[kPpuCaptureLines][2];
   const int16_t (*saved)[2] = g_cone;
-  memcpy(cone, g_cone, sizeof(cone));
-  g_cone = (const int16_t (*)[2])cone;
+  if (has_cone) {
+    memcpy(cone, g_cone, sizeof(cone));
+    g_cone = (const int16_t (*)[2])cone;
+  }
   for (int k = 1; k <= n; k++) {
-    for (int e = 0; e < 2; e++) {
+#ifdef GPU_BIG_VIEW
+    if (!has_cone) g_win2_row = g_win2_top[k];
+#endif
+    for (int e = 0; e < 2 && has_cone; e++) {
       const int a = saved[1][e], c = saved[2][e];
       cone[1][e] = a <= -kGpuWinFar || a >= kGpuWinFar ? (int16_t)a : (int16_t)(a + (a - c) * k);
     }
@@ -1849,6 +2039,17 @@ static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLine
           if (qd.y != 0 || qd.h != 1) continue;
           qd.y = (int16_t)-k;
           int sy = qd.sy - k;   // as ExtendBand moves a quad up
+#ifdef GPU_BIG_VIEW
+          if (layer == 1) {
+            int dh, dv;
+            Bg2RowShift(cap, liquid == kGpuNoLiquid ? 1 : liquid, -k, &dh, &dv);
+            qd.sx = (int16_t)(qd.sx + dh), sy += dv;
+          }
+          if (layer == 2 && liquid != kGpuNoLiquid) {
+            sy = LiquidMapRow(-k - liquid);
+            if (-k - liquid >= -16) qd.sx = (int16_t)(qd.sx + cap->line[65 + (-k & 15)].bgLayer[2].hScroll - cap->line[1].bgLayer[2].hScroll);
+          } else
+#endif
           if (layer == 2) {   // the FX layer keeps its tile row (rows above it are the HUD's), as ExtendBand repeats it
             const int row = qd.sy >> 3;
             while ((sy >> 3) < row) sy += 8;
@@ -1881,6 +2082,9 @@ static void ConeTopRows(GpuFrame *out, GpuBand *b, const Ppu *ppu, const PpuLine
     }
   }
   g_cone = saved;
+#ifdef GPU_BIG_VIEW
+  g_win2_row = NULL;
+#endif
   LineInfo inf;
   AnalyzeLine(&cap->line[1], &inf, 1);   // line 1's own spans back
   *info1 = info1_saved;
@@ -2049,16 +2253,38 @@ bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out,
   int g = g_narrow_bg3_rows + 1;
   while (g <= kGpuRows && orig->line[g].forcedBlank) g++;
   g_hud_synth = g_narrow_bg3_rows > 0 && !g_m7_under_hud && g <= kGpuRows && orig->line[g].mode != 7;
-  if (g_hud_synth || last > kGpuRows) {
+#ifdef GPU_BIG_VIEW
+  const bool own_lines = g_hud_synth || last > kGpuRows || g_bg2_rows;
+#else
+  const bool own_lines = g_hud_synth || last > kGpuRows;
+#endif
+  if (own_lines) {
     memcpy(&work.line[1], &orig->line[1], kGpuRows * sizeof(PpuLineState));
     work.last_line = orig->last_line;
     work.midframe_data_writes = orig->midframe_data_writes;
     for (int l = kGpuRows + 1; l <= last; l++) work.line[l] = orig->line[kGpuRows];
+#ifdef GPU_BIG_VIEW
+    if (last > kGpuRows && g_liquid != kGpuNoLiquid) {
+      const int surface = LiquidRow(orig);
+      for (int l = kGpuRows + 1; l <= last; l++) {   // output row l - 1
+        const int m = l - 1 - surface;
+        const PpuLineState *wave = &orig->line[kGpuRows - 15 + (l - kGpuRows - 1) % 16];   // the same point of the waves
+        work.line[l].bgLayer[2].vScroll = (uint16_t)(LiquidMapRow(m) - l);
+        if (m >= 0) work.line[l].bgLayer[2].hScroll = wave->bgLayer[2].hScroll;
+        if (l - 17 - (l - kGpuRows - 1) / 16 * 16 >= surface)   // BG2's own waves, only under the surface
+          work.line[l].bgLayer[1].hScroll = wave->bgLayer[1].hScroll, work.line[l].bgLayer[1].vScroll = wave->bgLayer[1].vScroll;
+      }
+    } else
+#endif
     if (last > kGpuRows) BottomRowsSkipHud(&work, &orig->line[1]);
     const int src = g < kGpuRows ? g + 1 : g;   // the line whose BG3 scroll and colour math the HUD's rows copy
     g_synth_src_line = src;
     for (int l = 1; g_hud_synth && l <= g_narrow_bg3_rows; l++) SynthHudLine(&work.line[l], &orig->line[l], &orig->line[src], l);
     if (g_hud_synth && src != g && orig->line[g].bgLayer[2].vScroll != orig->line[src].bgLayer[2].vScroll) SynthHudLine(&work.line[g], &orig->line[g], &orig->line[src], g);
+#ifdef GPU_BIG_VIEW
+    for (int l = 1; g_bg2_rows && l <= last; l++)
+      if (l <= g_narrow_bg3_rows + 1 || l > kGpuRows) work.line[l].bgLayer[1].hScroll = g_bg2_rows[kGpuMaxExtraRows + l - 1];
+#endif
     cap = &work;
   }
   for (int l = 1; l <= last; l++)
@@ -2140,8 +2366,13 @@ bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out,
       b->sub_count = out->quad_count - b->sub_first;
       const bool hud = NarrowBg3(cap, l0, l1);
       if (l0 == 1 && g_extra_top) {
-        ExtendBand(out, b, true, g_extra_top, hud, FxSharesHudMap(cap, orig));
-        if (b->cw_count) ConeTopRows(out, b, ppu, cap, g_extra_top);
+        ExtendBand(out, b, true, g_extra_top, hud, FxSharesHudMap(cap, orig), cap);
+#ifdef GPU_BIG_VIEW
+        const bool cut = b->cw_count || (g_win2_top && (inf->partial[0] | inf->partial[1]));
+#else
+        const bool cut = b->cw_count;
+#endif
+        if (cut) ConeTopRows(out, b, ppu, cap, g_extra_top);
       }
     }
     if (l0 == 1) b->y0 = -g_extra_top;

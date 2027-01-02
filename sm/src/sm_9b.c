@@ -660,7 +660,7 @@ void HandleGrappleBeamFlare(void) {  // 0x9BC036
       r22 = flare_animation_frame + g_word_93A225[0];
     uint16 r20 = x_pos_of_start_of_grapple_beam_prevframe - layer1_x_pos;
     uint16 r18 = y_pos_of_start_of_grapple_beam_prevframe - layer1_y_pos;
-    if (((y_pos_of_start_of_grapple_beam_prevframe - layer1_y_pos) & 0xFF00) != 0)
+    if (!RtlTallRow(y_pos_of_start_of_grapple_beam_prevframe - layer1_y_pos, 256))
       ;
     else
       DrawBeamGrappleSpritemap(r22, r20, r18);

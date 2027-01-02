@@ -102,12 +102,21 @@ typedef struct {
   bool clip, no_math;
 } GpuCwRect;
 
+#ifdef GPU_BIG_VIEW
+enum {
+  kGpuMaxQuads = 8192, kGpuMaxBands = 32, kGpuMaxTex = 48, kGpuRows = 224, kGpuMaxCwRects = 2048,
+  // Up to 960x544 in all; next to a room's edge all of the margins or rows may be on one side.
+  kGpuMaxMargin = 704, kGpuMaxMargins = 704,
+  kGpuMaxMasks = 64, kGpuMaxExtraRows = 320,
+};
+#else
 enum {
   kGpuMaxQuads = 4096, kGpuMaxBands = 32, kGpuMaxTex = 48, kGpuRows = 224, kGpuMaxCwRects = 1024,
   // Margins: up to 160 px a side and 256 in all (the citro3d targets are 512 wide).
   kGpuMaxMargin = 160, kGpuMaxMargins = 256,
   kGpuMaxMasks = 16, kGpuMaxExtraRows = 16,
 };
+#endif
 
 // Drawn black over the finished image (e.g. the WIDE margins next to the HUD).
 typedef struct {
@@ -220,6 +229,22 @@ void GpuPpu_ShowSceneArt(bool on);
 // tilemap repeats, and the picture's copy shows (Draygon's body, above it and, in WIDE, at the other side).
 void GpuPpu_SetLayerClip(int layer, int x0, int x1, int y0, int y1);
 
+#ifdef GPU_BIG_VIEW
+// A view larger than the SNES's tilemaps (512x256 px): BG1 or BG2 (`layer` 0 or 1) of the next frames is drawn from `map`,
+// kGpuBigMapSide tiles each way (1024x1024 px, where the layer's scroll repeats), instead of its tilemap in VRAM. Entries as
+// the PPU's, kGpuBigMapNone where the view does not reach (such a tile is neither decoded nor shown). NULL: its own tilemap.
+enum { kGpuBigMapSide = 128, kGpuBigMapNone = 0xFFFF };
+void GpuPpu_SetBigMap(int layer, const uint16_t *map);
+// The room's liquid (water, lava, acid: BG3) has its surface at screen row `row`, which may be above or below the view:
+// SM's scroll only says it for a surface in the view, and the many rows a large view adds have to go on from it.
+// kGpuNoLiquid: none (those rows repeat the nearest line's).
+enum { kGpuNoLiquid = -32768 };
+void GpuPpu_SetLiquid(int row);
+// BG2's horizontal scroll per output row (entry kGpuMaxExtraRows + row) where the game's own lines do not say it: the rows
+// above and below the view and the HUD's (the scrolling sky, whose bands move at their own speeds). NULL: as the nearest line.
+void GpuPpu_SetBg2Rows(const uint16_t *hscroll);
+#endif
+
 // Full position of each of the 128 OAM entries (INT16_MIN = unknown, a Y of 0x4000 or more
 // = hidden), used instead of the 9-bit X and the wrapping 8-bit Y when set: with margins
 // a sprite far off one side would read as one in the other side's margin, and one below
@@ -287,6 +312,11 @@ void GpuPpu_SetMode7UnderHud(bool on);
 // as SM does gives exactly the captured WH2/WH3. x0 = kGpuWinNone: none. NULL = off.
 enum { kGpuWinNone = -32768, kGpuWinFar = 16000 };
 void GpuPpu_SetWindow2Extent(const int16_t (*ext)[2]);
+#ifdef GPU_BIG_VIEW
+// The same for the rows above the view: entry k is row -k (1..kGpuMaxExtraRows). `ext`'s lines after the 224th are used
+// as they are. NULL: those rows repeat the first line's window.
+void GpuPpu_SetWindow2ExtentTop(const int16_t (*ext)[2]);
+#endif
 
 // Window 1's or 2's (`window`) real shape per captured line for a cone the game cuts to
 // 0..255 (SM's X-ray scope: 2, security eyes: 1): within the 256 px view the registers

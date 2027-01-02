@@ -153,7 +153,8 @@ void DrawSpritemap(uint8 db, uint16 j, uint16 x_r20, uint16 y_r18, uint16 chr_r2
     // can this be simplified?
     // 3DS port: the bottom limit (0xe0 = line 224) moves down with the WIDE extra rows.
     const int bottom = 0xe0 + g_rtl_wide_extra_bottom;
-    if (!sign8(pp[2]) ? (y >= bottom) : (y & 0x100) ? ((uint8)y >= bottom) : ((uint8)y < 0xe0))
+    const int tall = RtlTallPiece(y);
+    if (tall >= 0 ? !tall : !sign8(pp[2]) ? (y >= bottom) : (y & 0x100) ? ((uint8)y >= bottom) : ((uint8)y < 0xe0))
       x = 0x180, y = 0xe0;
     oam->xcoord = x;
     oam->ycoord = y;
@@ -178,7 +179,8 @@ void DrawSpritemapOffScreen(uint16 j, uint16 x_r20, uint16 y_r18, uint16 chr_r22
     // can this be simplified?
     // 3DS port: the bottom limit (0xe0 = line 224) moves down with the WIDE extra rows.
     const int bottom = 0xe0 + g_rtl_wide_extra_bottom;
-    if (!sign8(pp[2]) ? (y < bottom) : (y & 0x100) ? ((uint8)y < bottom) : ((uint8)y >= 0xe0))
+    const int tall = RtlTallPiece(y);
+    if (tall >= 0 ? !tall : !sign8(pp[2]) ? (y < bottom) : (y & 0x100) ? ((uint8)y < bottom) : ((uint8)y >= 0xe0))
       x = 0x180, y = 0xe0;
     oam->xcoord = x;
     oam->ycoord = y;
@@ -300,7 +302,8 @@ void DrawSpritemapWithBaseTile2(uint8 db, uint16 j, uint16 r20_x, uint16 r18_y, 
     oam->xcoord = x;
     oam_ext[idx >> 5] |= (((x & 0x100) >> 8) | (*(int16 *)pp < 0) * 2) << (2 * ((idx >> 2) & 7));
     int y = pp[2] + (uint8)r18_y;
-    const bool shown = WidePieceInTopRows(r18_y, pp[2]) || !(y & 0x100) == !sign8(pp[2]);
+    const int tall = RtlTallPiece(y);
+    const bool shown = tall >= 0 ? tall : WidePieceInTopRows(r18_y, pp[2]) || !(y & 0x100) == !sign8(pp[2]);
     oam->ycoord = shown ? y : 0xf0;
     RtlOamTag(idx, x, y, !shown);   // 3DS port, see g_rtl_oam_x
     *(uint16 *)&oam->charnum = r3 | (r0 + GET_WORD(pp + 3));
@@ -321,7 +324,8 @@ void DrawSpritemapWithBaseTileOffscreen(uint8 db, uint16 j, uint16 r20_x, uint16
     oam->xcoord = x;
     oam_ext[idx >> 5] |= (((x & 0x100) >> 8) | (*(int16 *)pp < 0) * 2) << (2 * ((idx >> 2) & 7));
     int y = pp[2] + (uint8)r18_y;
-    const bool shown = WidePieceInTopRows(r18_y, pp[2]) || !(y & 0x100) != !sign8(pp[2]);
+    const int tall = RtlTallPiece(y);
+    const bool shown = tall >= 0 ? tall : WidePieceInTopRows(r18_y, pp[2]) || !(y & 0x100) != !sign8(pp[2]);
     oam->ycoord = shown ? y : 0xf0;
     RtlOamTag(idx, x, y, !shown);   // 3DS port, see g_rtl_oam_x
     *(uint16 *)&oam->charnum = r3 | (r0 + GET_WORD(pp + 3));
@@ -342,7 +346,8 @@ void DrawEprojSpritemapWithBaseTile(uint8 db, uint16 j, uint16 x_r20, uint16 y_r
     oam->xcoord = x;
     oam_ext[idx >> 5] |= (((x & 0x100) >> 8) | (*(int16 *)pp < 0) * 2) << (2 * ((idx >> 2) & 7));
     int y = pp[2] + (uint8)y_r18;
-    const bool shown = WidePieceInTopRows(y_r18, pp[2]) || !(y & 0x100) == !sign8(pp[2]);
+    const int tall = RtlTallPiece(y);
+    const bool shown = tall >= 0 ? tall : WidePieceInTopRows(y_r18, pp[2]) || !(y & 0x100) == !sign8(pp[2]);
     oam->ycoord = shown ? y : 0xf0;
     RtlOamTag(idx, x, y, !shown);   // 3DS port, see g_rtl_oam_x
     *(uint16 *)&oam->charnum = chr_r28 | (chr_r26 + GET_WORD(pp + 3));
@@ -363,7 +368,8 @@ void DrawEprojSpritemapWithBaseTileOffscreen(uint8 db, uint16 j, uint16 x_r20, u
     oam->xcoord = x;
     oam_ext[idx >> 5] |= (((x & 0x100) >> 8) | (*(int16 *)pp < 0) * 2) << (2 * ((idx >> 2) & 7));
     int y = pp[2] + (uint8)y_r18;
-    const bool shown = WidePieceInTopRows(y_r18, pp[2]) || !(y & 0x100) != !sign8(pp[2]);
+    const int tall = RtlTallPiece(y);
+    const bool shown = tall >= 0 ? tall : WidePieceInTopRows(y_r18, pp[2]) || !(y & 0x100) != !sign8(pp[2]);
     oam->ycoord = shown ? y : 0xf0;
     RtlOamTag(idx, x, y, !shown);   // 3DS port, see g_rtl_oam_x
     *(uint16 *)&oam->charnum = chr_r28 | (chr_r26 + GET_WORD(pp + 3));
