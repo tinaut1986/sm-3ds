@@ -1694,7 +1694,7 @@ static int g_opt_info = -1;
 #endif
 static const UiStr kOptInfo[OPT_COUNT + 1] = {
   [OPT_PACING] = kStrOptInfoPacing, [OPT_AUDIO] = kStrOptInfoAudio, [OPT_FPS] = ONE_SCREEN(kStrOptInfoFps),
-  [OPT_LANGUAGE] = kStrOptInfoLanguage, [OPT_DISPLAY] = kStrOptInfoDisplay, [OPT_WIDE] = ONE_SCREEN(kStrOptInfoView),
+  [OPT_LANGUAGE] = kStrOptInfoLanguage, [OPT_DISPLAY] = ONE_SCREEN(kStrOptInfoDisplay), [OPT_WIDE] = ONE_SCREEN(kStrOptInfoView),
   [OPT_AUTO_UPDATE] = kStrOptInfoAutoUpdate, [OPT_CHANNEL] = kStrOptInfoChannel, [OPT_UPDATES] = kStrOptInfoUpdates,
   [OPT_HUD] = kStrOptInfoHud, [OPT_NOTES] = kStrOptInfoNotes, [OPT_SPOILERS] = kStrOptInfoSpoilers,
   [OPT_CONTROLS] = kStrOptInfoControls, [OPT_AUTO_BOMB] = kStrOptInfoAutoBomb, [OPT_CHARGE_PULL] = kStrOptInfoChargePull, [OPT_AUTO_RUN] = kStrOptInfoAutoRun,
@@ -1983,7 +1983,10 @@ static void DrawOptions(Surface s) {
   DrawOptCell(s, OptRect(OPT_LANGUAGE), Tr(kStrLanguage), UiLang_Name(g_ui_lang), COL_GOOD);
   DrawOnOffCell(s, OPT_SPOILERS, kStrSpoilers, g_show_spoilers);
   DrawOptCell(s, OptRect(OPT_THEME), Tr(kStrTheme), Tr(UiClassic() ? kStrClassic : kStrModern), COL_GOOD);
-  DrawOptCell(s, OptRect(OPT_DISPLAY), Tr(kStrDisplay), Tr(g_ui.pixel_perfect ? kStrPixelP : kStrScaled), COL_GOOD);
+  char display[32];
+  snprintf(display, sizeof(display), "%s%s", Tr(g_ui.pixel_perfect ? kStrPixelP : kStrScaled),
+           kDisplayCount == 2 || !g_ui.pixel_perfect ? "" : g_ui.pixel_perfect == kDisplayPixelX1 ? " X1" : " X2");
+  DrawOptCell(s, OptRect(OPT_DISPLAY), Tr(kStrDisplay), display, COL_GOOD);
   DrawOptCell(s, OptRect(OPT_WIDE), Tr(kStrView), Tr(g_ui.wide ? kStrViewWide : kStrViewOriginal), g_ui.wide ? COL_GOOD : COL_DIM);
   DrawOptCell(s, OptRect(OPT_AUTO_UPDATE), Tr(kStrUpdate), Tr(g_ui.auto_update ? kStrAuto : kStrNo),
               g_ui.auto_update ? COL_GOOD : COL_DIM);
@@ -2075,7 +2078,7 @@ static void OptionsTap(int x, int y) {
     case OPT_AUDIO: g_ui.audio_on = !g_ui.audio_on; break;
     case OPT_MSU: MsuMusic_Set(!MsuMusic_On()); break;
     case OPT_FPS: g_ui.fps_overlay = (g_ui.fps_overlay + 1) % 5; break;
-    case OPT_DISPLAY: g_ui.pixel_perfect = !g_ui.pixel_perfect; break;
+    case OPT_DISPLAY: g_ui.pixel_perfect = (g_ui.pixel_perfect + 1) % kDisplayCount; break;
     case OPT_WIDE: g_ui.wide = !g_ui.wide; break;
     case OPT_LANGUAGE: UiLang_Set((g_ui_lang + 1) % UiLang_Count()); break;
     case OPT_AUTO_UPDATE: g_ui.auto_update = !g_ui.auto_update; break;
@@ -3719,7 +3722,7 @@ static void LoadConfig(void) {
     else if (!strcmp(key, "frameskip")) g_ui.pacing = v ? kPaceAuto : kPaceNoSkip;   // the old on/off setting
     else if (!strcmp(key, "audio")) g_ui.audio_on = v != 0;
     else if (!strcmp(key, "fps_overlay") && v >= 0 && v <= 4) g_ui.fps_overlay = (int)v;   // 1 was "on": the top-left corner
-    else if (!strcmp(key, "pixel_perfect")) g_ui.pixel_perfect = v != 0;
+    else if (!strcmp(key, "pixel_perfect")) g_ui.pixel_perfect = v > 0 && v < kDisplayCount ? (int)v : v != 0;
     else if (!strcmp(key, "wide")) g_ui.wide = v != 0;
     else if (!strcmp(key, "auto_update")) g_ui.auto_update = v != 0;
     else if (!strcmp(key, "update_beta")) g_ui.update_beta = v != 0;

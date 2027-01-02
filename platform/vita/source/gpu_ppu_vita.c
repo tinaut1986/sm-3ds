@@ -1,8 +1,8 @@
 // The PS Vita's backend of the GPU PPU renderer (source/gpu_ppu.h), behind the calls of the
 // 3DS's (source/gpu_ppu_3ds.h), which the main loop uses on both consoles.
 //
-// A frame is drawn in three offscreen scenes of 512x256, one texel per SNES pixel; screen pixel
-// (x, y) is target pixel (x - f->x0, y + kOffY):
+// A frame is drawn in three offscreen scenes, one texel per SNES pixel; screen pixel (x, y) is target
+// pixel (x - f->x0, y - f->y0). Two sets of them: 512x272 and, for PIXEL PERFECT X1, 960x544.
 //   main   the layers and sprites. Colour = the texel, alpha = colour math applies to the pixel.
 //          Depth = the priority level: sprites first, last in OAM order to first with no test (so the
 //          first one wins), then the layers where their level is higher.
@@ -24,7 +24,8 @@
 #include "vita_frontend.h"
 #include "vita_gxm.h"
 
-enum { kTexW = 512, kTexH = 256, kOffY = kGpuMaxExtraRows };
+enum { kSets = 2 };
+static const struct { int w, h; } kSize[kSets] = { { 512, 272 }, { 960, 544 } };
 
 typedef struct { float x, y, z, u, v; uint8_t c[4]; } TexVtx;
 typedef struct { float x, y, u, v; uint8_t fixed[4], mode[4], op[4]; } MixVtx;   // fixed.w = brightness
@@ -45,6 +46,20 @@ static const char kTexFragment[] =
     "    if (c.a < 0.5f) discard;\n"
     "    return float4(c.rgb * vCol.rgb, vCol.a);\n"
     "}\n";
+// The layers' and the sprites': the texel as it is. (half: twice as fast as float on this GPU.)
+static const char kLayerFragment[] =
+    "half4 main(float2 vUv : TEXCOORD0, half4 vCol : TEXCOORD1, uniform sampler2D tex : TEXUNIT0) : COLOR\n"
+    "{\n"
+    "    half4 c = tex2D(tex, vUv);\n"
+    "    if (c.a < 0.5h) discard;\n"
+    "    return half4(c.rgb, vCol.a);\n"
+    "}\n";
+// A flat colour.
+static const char kFlatFragment[] =
+    "half4 main(half4 vCol : TEXCOORD1) : COLOR\n"
+    "{\n"
+    "    return vCol;\n"
+    "}\n";
 // The same, with nothing outside the texture (mode 7's large field).
 static const char kBorderFragment[] =
     "float4 main(float2 vUv : TEXCOORD0, float4 vCol : TEXCOORD1, uniform sampler2D tex : TEXUNIT0) : COLOR\n"
@@ -55,47 +70,54 @@ static const char kBorderFragment[] =
     "}\n";
 static const char kMixVertex[] =
     "void main(float2 aPos, float2 aUv, float4 aFixed, float4 aMode, float4 aOp, uniform float4 uScreen,\n"
-    "          out float4 oPos : POSITION, out float2 oUv : TEXCOORD0, out float4 oFixed : TEXCOORD1,\n"
-    "          out float4 oMode : TEXCOORD2, out float4 oOp : TEXCOORD3)\n"
+    "          out float4 oPos : POSITION, out float2 oUv : TEXCOORD0, out half4 oFixed : TEXCOORD1,\n"
+    "          out half4 oMode : TEXCOORD2)\n"
     "{\n"
     "    oPos = float4(aPos.x * uScreen.x + uScreen.z, aPos.y * uScreen.y + uScreen.w, 0.5f, 1.0f);\n"
     "    oUv = aUv;\n"
-    "    oFixed = aFixed;\n"
-    "    oMode = aMode;\n"
-    "    oOp = aOp;\n"
+    "    oFixed = half4(aFixed);\n"
+    "    oMode = half4(aMode.x, aMode.y * (1.0f - 2.0f * aOp.x), aMode.z, aMode.y * aMode.w);\n"
     "}\n";
-// vMode: 1 = keep the main colour (0: clipped to black), colour math, add the subscreen, half.
-static const char kMixFragment[] =
-    "float4 main(float2 vUv : TEXCOORD0, float4 vFixed : TEXCOORD1, float4 vMode : TEXCOORD2, float4 vOp : TEXCOORD3,\n"
-    "            uniform sampler2D main_tex : TEXUNIT0, uniform sampler2D sub_tex : TEXUNIT1) : COLOR\n"
-    "{\n"
-    "    float4 m = tex2D(main_tex, vUv);\n"
-    "    float4 s = tex2D(sub_tex, vUv);\n"
-    "    float3 fixed_c = floor(vFixed.rgb + 0.5f);\n"
-    "    float bright = floor(vFixed.a + 0.5f);\n"
-    "    float4 mode = floor(vMode + 0.5f);\n"
-    "    float math = mode.y * step(0.5f, m.a);\n"
-    "    float from_sub = mode.z * step(0.5f, s.a);\n"
-    "    float half_on = math * mode.w * (1.0f - mode.z + from_sub);\n"
-    "    float3 c = floor(m.rgb * 31.0f + 0.5f) * mode.x;\n"
-    "    float3 o = lerp(fixed_c, floor(s.rgb * 31.0f + 0.5f), from_sub);\n"
-    "    c = max(c + o * (math * (1.0f - 2.0f * floor(vOp.x + 0.5f))), 0.0f);\n"
-    "    c = min(lerp(c, floor(c * 0.5f + 0.01f), half_on), 31.0f);\n"
-    "    c = c * 8.0f + floor(c * 0.25f + 0.01f);\n"
-    "    c = floor(c * bright / 15.0f + 0.01f);\n"
-    "    return float4(c / 255.0f, 1.0f);\n"
-    "}\n";
+// vMode: 1 = keep the main colour (0: clipped to black); colour math, 1 adding, -1 subtracting; the subscreen; half.
+// The targets' alphas are 0 or 1. Every number is a whole one that a half holds exactly, once the interpolated ones are
+// rounded (a constant comes out of the interpolation a hair off).
+#define MIX_FRAGMENT(result)                                                                            \
+    "half4 main(float2 vUv : TEXCOORD0, half4 vFixed : TEXCOORD1, half4 vMode : TEXCOORD2,\n"           \
+    "           uniform sampler2D main_tex : TEXUNIT0, uniform sampler2D sub_tex : TEXUNIT1) : COLOR\n" \
+    "{\n"                                                                                               \
+    "    half4 m = tex2D(main_tex, vUv);\n"                                                             \
+    "    half4 s = tex2D(sub_tex, vUv);\n"                                                              \
+    "    half4 fixed_c = floor(vFixed + 0.5h);\n"                                                       \
+    "    half4 mode = floor(vMode + 0.5h);\n"                                                           \
+    "    half from_sub = mode.z * s.a;\n"                                                               \
+    "    half3 o = lerp(fixed_c.rgb, floor(s.rgb * 31.0h + 0.5h), from_sub);\n"                         \
+    "    half3 c = max(floor(m.rgb * 31.0h + 0.5h) * mode.x + o * (m.a * mode.y), 0.0h);\n"             \
+    "    half half_on = m.a * mode.w * (1.0h - mode.z + from_sub);\n"                                   \
+    "    c = min(floor(c * (1.0h - 0.5h * half_on) + 0.01h), 31.0h);\n"                                 \
+    "    c = c * 8.0h + floor(c * 0.25h);\n"                                                            \
+    result                                                                                              \
+    "}\n"
+static const char kMixFragment[] = MIX_FRAGMENT("    return half4(c / 255.0h, 1.0h);\n");   // brightness 15: nearly always
+static const char kMixFadeFragment[] =
+    MIX_FRAGMENT("    return half4(floor(float3(c) * fixed_c.a / 15.0f + 0.01f) / 255.0f, 1.0h);\n");
 
 static bool g_ready, g_failed;
-static VitaGxmTarget g_main, g_sub, g_final;
+typedef struct { VitaGxmTarget main, sub, final; bool sub_clear; } TargetSet;
+static TargetSet g_sets[kSets], *g_set = &g_sets[0];   // the one the picture is in
+static int g_tw = 512, g_th = 272;   // the size of the targets being drawn
+static struct { bool on; int hud_dx, hud_dy; } g_x1;
+// X1's frame: its final pass goes straight to the display (one full-screen copy less), again each time the picture is
+// shown, and into the final target only for a read-back. The main loop's frame stays as it is until the next one.
+static const GpuFrame *g_x1_frame;
+static bool g_x1_read;   // the final target has it
 static SceGxmVertexProgram *g_tex_vp, *g_mix_vp;
-static SceGxmFragmentProgram *g_tex_fp, *g_border_fp, *g_mix_fp;
+static SceGxmFragmentProgram *g_tex_fp, *g_layer_fp, *g_flat_fp, *g_border_fp, *g_mix_fp, *g_fade_fp;
 static const SceGxmProgramParameter *g_tex_screen, *g_mix_screen;
 static uint64_t g_wait_ticks, g_submit_ticks, g_copy_ticks;
 static int g_copy_bytes;
 
-// The picture in g_final: columns [x0, x1) and rows [y0, y1) of the screen; target column = x + off_x.
-static struct { bool have, pixel_perfect, stars; int x0, x1, y0, y1, off_x, bright; } g_pic;
+// The picture in g_set->final: columns [x0, x1) and rows [y0, y1) of the screen; target pixel = (x + off_x, y + off_y).
+static struct { bool have, pixel_perfect, stars; int x0, x1, y0, y1, off_x, off_y, bright; } g_pic;
 
 // ---- Textures -------------------------------------------------------------------------------
 // The renderer writes texels into a shadow in the 3DS's layout (8x8 blocks, Morton order); the blocks it
@@ -273,16 +295,23 @@ static bool MakePrograms(void) {
   const SceGxmProgram *mix = VertexProgram("sm_mix_v.cg", kMixVertex, kMixAttrs, 5, sizeof(MixVtx), &g_mix_vp, &g_mix_screen);
   return tex && mix && FragmentProgram("sm_tex_f.cg", kTexFragment, tex, &g_tex_fp) &&
          FragmentProgram("sm_border_f.cg", kBorderFragment, tex, &g_border_fp) &&
-         FragmentProgram("sm_mix_f.cg", kMixFragment, mix, &g_mix_fp);
+         FragmentProgram("sm_layer_f.cg", kLayerFragment, tex, &g_layer_fp) &&
+         FragmentProgram("sm_flat_f.cg", kFlatFragment, tex, &g_flat_fp) &&
+         FragmentProgram("sm_mix_f.cg", kMixFragment, mix, &g_mix_fp) &&
+         FragmentProgram("sm_fade_f.cg", kMixFadeFragment, mix, &g_fade_fp);
 }
 
 bool GpuPpu3ds_Init(void) {
   if (g_ready || g_failed) return g_ready;
-  g_ready = VitaGxm_Init() && VitaGxm_TargetCreate(&g_main, kTexW, kTexH, false, "sm_main") &&
-            VitaGxm_TargetCreate(&g_sub, kTexW, kTexH, false, "sm_sub") &&
-            VitaGxm_TargetCreate(&g_final, kTexW, kTexH, false, "sm_final") &&
-            VitaGxm_TargetAddDepth(&g_main, "sm_main_depth") && VitaGxm_TargetAddDepth(&g_sub, "sm_sub_depth") &&
-            MakePrograms();
+  g_ready = VitaGxm_Init();
+  for (int i = 0; i < kSets && g_ready; i++) {
+    TargetSet *s = &g_sets[i];
+    const int w = kSize[i].w, h = kSize[i].h;
+    g_ready = VitaGxm_TargetCreate(&s->main, w, h, false, "sm_main") && VitaGxm_TargetCreate(&s->sub, w, h, false, "sm_sub") &&
+              VitaGxm_TargetCreate(&s->final, w, h, false, "sm_final") && VitaGxm_TargetAddDepth(&s->main, "sm_main_depth") &&
+              VitaGxm_TargetAddDepth(&s->sub, "sm_sub_depth");
+  }
+  g_ready = g_ready && MakePrograms();
   g_failed = !g_ready;
   if (g_failed) fprintf(stderr, "gpu_ppu_vita: could not start\n");
   return g_ready;
@@ -299,7 +328,7 @@ static TexVtx *g_vtx;   // the run being built, in the frame's arena
 static int g_quads, g_cap;
 
 static void SetScreen(const SceGxmProgramParameter *param) {
-  const float screen[4] = { 2.0f / kTexW, -2.0f / kTexH, -1.0f, 1.0f };
+  const float screen[4] = { 2.0f / (float)g_tw, -2.0f / (float)g_th, -1.0f, 1.0f };
   void *buf = NULL;
   sceGxmReserveVertexDefaultUniformBuffer(VitaGxm_Context(), &buf);
   sceGxmSetUniformDataF(buf, param, 0, 4, screen);
@@ -349,7 +378,7 @@ static void PushPlain(const GpuFrame *f, const GpuQuad *qd, int y0, int y1, floa
   v1 = v0 + per_row * (float)(y1 - qd->y);
   v0 += per_row * (float)(y0 - qd->y);
   const float u[4] = { u0, u0, u1, u1 }, v[4] = { v0, v1, v1, v0 };
-  Push((float)(qd->x + g_pic.off_x), (float)(y0 + kOffY), (float)(qd->x + qd->w + g_pic.off_x), (float)(y1 + kOffY), z, u, v, rgba);
+  Push((float)(qd->x + g_pic.off_x), (float)(y0 + g_pic.off_y), (float)(qd->x + qd->w + g_pic.off_x), (float)(y1 + g_pic.off_y), z, u, v, rgba);
 }
 
 // Mode 7: see PushAffine in gpu_ppu_3ds.c (the half steps and the bias).
@@ -367,8 +396,8 @@ static void PushAffine(const GpuQuad *qd, float z, uint32_t rgba) {
     u[k] = (float)((px + qd->adx * i + qd->ardx * r + bias) / kPlane);
     v[k] = (float)((py + qd->ady * i + qd->ardy * r + bias) / kPlane);
   }
-  Push((float)(qd->x + g_pic.off_x), (float)(qd->y + kOffY), (float)(qd->x + qd->w + g_pic.off_x),
-       (float)(qd->y + qd->h + kOffY), z, u, v, rgba);
+  Push((float)(qd->x + g_pic.off_x), (float)(qd->y + g_pic.off_y), (float)(qd->x + qd->w + g_pic.off_x),
+       (float)(qd->y + qd->h + g_pic.off_y), z, u, v, rgba);
 }
 
 static const SceGxmTexture *TexOf(const GpuFrame *f, int tex) { return &((TexImpl *)f->tex[tex]->impl)->tex; }
@@ -392,9 +421,9 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
       const uint32_t r = b->backdrop & 31, g = (b->backdrop >> 5) & 31, bl = (b->backdrop >> 10) & 31;
       c = (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (bl << 3 | bl >> 2) << 16 | (b->backdrop_math ? 0xFF000000u : 0);
     }
-    Push(0, (float)(b->y0 + kOffY), kTexW, (float)(b->y1 + kOffY), 1.0f, kMid, kMid, c);
+    Push(0, (float)(b->y0 + g_pic.off_y), (float)g_tw, (float)(b->y1 + g_pic.off_y), 1.0f, kMid, kMid, c);
   }
-  Draw(VitaGxm_WhiteTexture(), g_tex_fp);
+  Draw(VitaGxm_WhiteTexture(), g_flat_fp);
 
   // The sprites come first in each band's list. Bands never share a row, so all of them can go in one run.
   static uint16_t next[kGpuMaxQuads];
@@ -411,7 +440,7 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
       const GpuQuad *qd = &f->quads[q];
       if (!(qd->flags & kGpuQuadObj)) continue;
       if (qd->tex != run_tex) {
-        if (run_tex >= 0) Draw(TexOf(f, run_tex), g_tex_fp);
+        if (run_tex >= 0) Draw(TexOf(f, run_tex), g_layer_fp);
         run_tex = qd->tex;
       }
       PushPlain(f, qd, qd->y, qd->y + qd->h, LevelZ(qd->level), 0x00FFFFFFu | (sub || (qd->flags & kGpuQuadMath) ? 0xFF000000u : 0));
@@ -426,7 +455,7 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
       next[q] = 0xFFFF;
     }
   }
-  if (run_tex >= 0) Draw(TexOf(f, run_tex), g_tex_fp);
+  if (run_tex >= 0) Draw(TexOf(f, run_tex), g_layer_fp);
 
   // The layers, a texture at a time. Two quads of the same level never overlap except within a texture or between
   // mode 7's (the plane and the cells sent to other stereo planes: Ceres' shaft), where the first in the list wins.
@@ -439,7 +468,7 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
       if (qd->flags & kGpuQuadAffine) PushAffine(qd, LevelZ(qd->level), c);
       else PushPlain(f, qd, qd->y, qd->y + qd->h, LevelZ(qd->level), c);
     }
-    Draw(TexOf(f, t), k ? g_border_fp : g_tex_fp);
+    Draw(TexOf(f, t), k ? g_border_fp : g_layer_fp);
   }
 }
 
@@ -456,9 +485,9 @@ static int PushMix(MixVtx *out, int cap, const GpuFrame *f, const GpuBand *b, in
     if (n == cap) return n;
     MixVtx *q = out + n++ * 4;
     for (int k = 0; k < 4; k++) {
-      const float x = (float)((k >= 2 ? x1 : x0) + g_pic.off_x), yy = (float)((k == 1 || k == 2 ? end : y) + kOffY);
+      const float x = (float)((k >= 2 ? x1 : x0) + g_pic.off_x), yy = (float)((k == 1 || k == 2 ? end : y) + g_pic.off_y);
       const MixVtx v = {
-        x, yy, x / kTexW, yy / kTexH,
+        x, yy, x / (float)g_tw, yy / (float)g_th,
         { fixed & 31, (fixed >> 5) & 31, (fixed >> 10) & 31, b->black ? 0 : b->brightness },
         { !(b->clip || clip), b->math && !no_math, b->add_subscreen, b->half },
         { b->subtract },
@@ -485,7 +514,7 @@ static void DrawMenuStars(const GpuFrame *f) {
     for (int i = 0; i < kCount; i++) {
       s = s * 1664525u + 1013904223u;
       const int x = (side ? 256 : f->x0) + (int)((s >> 8) % (uint32_t)(side ? right : left)) + g_pic.off_x;
-      const int y = (int)((s >> 16) % 224u) + kOffY;
+      const int y = (int)((s >> 16) % 224u) + g_pic.off_y;
       s = s * 1664525u + 1013904223u;
       const bool diamond = i < 3;
       for (int r = diamond ? 3 : 0; r >= 0; r--) {   // the outer steps first
@@ -500,45 +529,9 @@ static void DrawMenuStars(const GpuFrame *f) {
   Draw(VitaGxm_WhiteTexture(), g_tex_fp);
 }
 
-static void DrawFinal(const GpuFrame *f) {
-  SceGxmContext *ctx = VitaGxm_Context();
-  const int cap = f->band_count + f->cw_count * 2 + 2 * (kGpuRows + 2 * kGpuMaxExtraRows) + 64;
-  MixVtx *mix = (MixVtx *)VitaGxm_FrameAlloc((size_t)cap * 4 * sizeof(MixVtx), 16);
-  int n = 0;
-  for (int i = 0; mix && i < f->band_count; i++) {
-    const GpuBand *b = &f->bands[i];
-    n += PushMix(mix + n * 4, cap - n, f, b, f->x0, b->y0, f->x1, b->y1, false, false);
-  }
-  for (int i = 0; mix && i < f->band_count; i++) {
-    const GpuBand *b = &f->bands[i];
-    for (int c = b->cw_first; c < b->cw_first + b->cw_count && !b->black; c++) {
-      const GpuCwRect *r = &f->cw[c];
-      const int x0 = r->x < f->x0 ? f->x0 : r->x, x1 = r->x + r->w > f->x1 ? f->x1 : r->x + r->w;
-      n += PushMix(mix + n * 4, cap - n, f, b, x0, r->y, x1, r->y + r->h, r->clip, r->no_math);
-    }
-  }
-  if (n) {
-    sceGxmSetVertexProgram(ctx, g_mix_vp);
-    SetScreen(g_mix_screen);
-    sceGxmSetFragmentProgram(ctx, g_mix_fp);
-    sceGxmSetFragmentTexture(ctx, 0, &g_main.tex);
-    sceGxmSetFragmentTexture(ctx, 1, &g_sub.tex);
-    sceGxmSetVertexStream(ctx, 0, mix);
-    sceGxmDraw(ctx, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, VitaGxm_QuadIndices(), (unsigned)n * 6);
-  }
-
-  sceGxmSetVertexProgram(ctx, g_tex_vp);
-  SetScreen(g_tex_screen);
-  if (g_pic.stars && f->band_count > 0) DrawMenuStars(f);
-  Begin(f->mask_count + f->hud_count * f->band_count + 1);
-  static const float kMid[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
-  for (int i = 0; i < f->mask_count; i++) {
-    const GpuMaskRect *m = &f->mask[i];
-    Push((float)(m->x + g_pic.off_x), (float)(m->y + kOffY), (float)(m->x + m->w + g_pic.off_x), (float)(m->y + m->h + kOffY),
-         0.5f, kMid, kMid, 0xFF000000u);
-  }
-  Draw(VitaGxm_WhiteTexture(), g_tex_fp);
-  // The HUD over everything, in list order, each row at its band's brightness.
+// The HUD list, in order, each row at its band's brightness.
+static void DrawHud(const GpuFrame *f) {
+  Begin(f->hud_count * f->band_count);
   int run_tex = -1;
   for (int i = 0; i < f->band_count; i++) {
     const GpuBand *b = &f->bands[i];
@@ -558,6 +551,82 @@ static void DrawFinal(const GpuFrame *f) {
   if (run_tex >= 0) Draw(TexOf(f, run_tex), g_tex_fp);
 }
 
+// X1's HUD on its own, see-through where it has nothing, in the small set's final target. Target pixels are X2's.
+static void DrawHudPicture(const GpuFrame *f) {
+  static const float kMid[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+  const int off_x = g_pic.off_x, off_y = g_pic.off_y;
+  g_tw = kSize[0].w, g_th = kSize[0].h;
+  g_pic.off_x = g_x1.hud_dx, g_pic.off_y = g_x1.hud_dy;
+  VitaGxm_BeginTargetScene(&g_sets[0].final);
+  sceGxmSetVertexProgram(VitaGxm_Context(), g_tex_vp);
+  SetScreen(g_tex_screen);
+  Begin(1);
+  Push(0, 0, (float)g_tw, (float)g_th, 0.5f, kMid, kMid, 0);
+  Draw(VitaGxm_WhiteTexture(), g_tex_fp);
+  DrawHud(f);
+  VitaGxm_EndScene();
+  g_pic.off_x = off_x, g_pic.off_y = off_y;
+}
+
+static int Faded(const GpuBand *b) { return b->black || b->brightness != 15; }
+
+// The finished picture into the open scene (the set's final target, or X1's display) from the main and sub ones.
+static void DrawFinal(const GpuFrame *f) {
+  SceGxmContext *ctx = VitaGxm_Context();
+  const int cap = f->band_count + f->cw_count * 2 + 2 * (kGpuRows + 2 * kGpuMaxExtraRows) + 64;
+  MixVtx *mix = (MixVtx *)VitaGxm_FrameAlloc((size_t)cap * 4 * sizeof(MixVtx), 16);
+  // The bands at full brightness, then the others (bands never share a row).
+  int n = 0, full = 0;
+  for (int fade = 0; mix && fade < 2; fade++) {
+    for (int i = 0; i < f->band_count; i++)
+      if (Faded(&f->bands[i]) == fade)
+        n += PushMix(mix + n * 4, cap - n, f, &f->bands[i], f->x0, f->bands[i].y0, f->x1, f->bands[i].y1, false, false);
+    for (int i = 0; i < f->band_count; i++) {
+      const GpuBand *b = &f->bands[i];
+      if (Faded(b) != fade) continue;
+      for (int c = b->cw_first; c < b->cw_first + b->cw_count && !b->black; c++) {
+        const GpuCwRect *r = &f->cw[c];
+        const int x0 = r->x < f->x0 ? f->x0 : r->x, x1 = r->x + r->w > f->x1 ? f->x1 : r->x + r->w;
+        n += PushMix(mix + n * 4, cap - n, f, b, x0, r->y, x1, r->y + r->h, r->clip, r->no_math);
+      }
+    }
+    if (!fade) full = n;
+  }
+  if (n) {
+    sceGxmSetVertexProgram(ctx, g_mix_vp);
+    SetScreen(g_mix_screen);
+    sceGxmSetFragmentTexture(ctx, 0, &g_set->main.tex);
+    sceGxmSetFragmentTexture(ctx, 1, &g_set->sub.tex);
+    for (int fade = 0; fade < 2; fade++) {
+      const int first = fade ? full : 0, count = fade ? n - full : full;
+      if (!count) continue;
+      sceGxmSetFragmentProgram(ctx, fade ? g_fade_fp : g_mix_fp);
+      sceGxmSetVertexStream(ctx, 0, mix + first * 4);
+      sceGxmDraw(ctx, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, VitaGxm_QuadIndices(), (unsigned)count * 6);
+    }
+  }
+
+  sceGxmSetVertexProgram(ctx, g_tex_vp);
+  SetScreen(g_tex_screen);
+  if (g_pic.stars && f->band_count > 0) DrawMenuStars(f);
+  Begin(f->mask_count + 1);
+  static const float kMid[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+  for (int i = 0; i < f->mask_count; i++) {
+    const GpuMaskRect *m = &f->mask[i];
+    Push((float)(m->x + g_pic.off_x), (float)(m->y + g_pic.off_y), (float)(m->x + m->w + g_pic.off_x), (float)(m->y + m->h + g_pic.off_y),
+         0.5f, kMid, kMid, 0xFF000000u);
+  }
+  Draw(VitaGxm_WhiteTexture(), g_tex_fp);
+  if (!g_x1.on) {
+    DrawHud(f);
+  } else if (f->hud_count) {   // X1: twice as large, from the small set's picture (DrawHudPicture)
+    static const float u[4] = { 0, 0, 1, 1 }, v[4] = { 0, 1, 1, 0 };
+    Begin(1);
+    Push(0, 0, (float)(2 * kSize[0].w), (float)(2 * kSize[0].h), 0.5f, u, v, 0xFFFFFFFFu);
+    Draw(&g_sets[0].final.tex, g_tex_fp);
+  }
+}
+
 void GpuPpu3ds_DrawAndPresent(const GpuFrame *f, bool pixel_perfect, float slider, bool gameplay, StereoScreen screen) {
   (void)slider, (void)gameplay, (void)screen;
   if (!g_ready) return;
@@ -565,41 +634,47 @@ void GpuPpu3ds_DrawAndPresent(const GpuFrame *f, bool pixel_perfect, float slide
   const u64 t0 = svcGetSystemTick();
   g_pic.have = true;
   g_pic.pixel_perfect = pixel_perfect;
-  g_pic.off_x = -f->x0;
+  g_set = &g_sets[g_x1.on];
+  g_pic.off_x = -f->x0, g_pic.off_y = -f->y0;
   g_pic.x0 = f->show_x0, g_pic.x1 = f->show_x1, g_pic.y0 = f->y0, g_pic.y1 = f->y1;
   bool any_sub = false;
   for (int i = 0; i < f->band_count; i++) any_sub |= f->bands[i].add_subscreen && f->bands[i].sub_count;
-  static bool sub_clear;
-  VitaGxm_BeginTargetScene(&g_main);
+  if (g_x1.on && f->hud_count) DrawHudPicture(f);
+  g_tw = g_set->main.width, g_th = g_set->main.height;
+  VitaGxm_BeginTargetScene(&g_set->main);
   DrawLayers(f, false);
   VitaGxm_EndScene();
-  if (any_sub || !sub_clear) {   // left empty when no band uses it
-    VitaGxm_BeginTargetScene(&g_sub);
+  if (any_sub || !g_set->sub_clear) {   // left empty when no band uses it
+    VitaGxm_BeginTargetScene(&g_set->sub);
     DrawLayers(f, true);
     VitaGxm_EndScene();
-    sub_clear = !any_sub;
+    g_set->sub_clear = !any_sub;
   }
-  VitaGxm_BeginTargetScene(&g_final);
-  DrawFinal(f);
-  VitaGxm_EndScene();
+  g_x1_frame = g_x1.on ? f : NULL, g_x1_read = false;
+  if (!g_x1.on) {
+    VitaGxm_BeginTargetScene(&g_set->final);
+    DrawFinal(f);
+    VitaGxm_EndScene();
+  }
   g_submit_ticks = svcGetSystemTick() - t0;
 }
 
 // A frame the CPU renderer drew: 256x224 pixels 0x00RRGGBB, 256 a row.
 void VitaGpu_SoftPicture(const uint32_t *px, bool pixel_perfect) {
   if (!GpuPpu3ds_Init()) return;
-  g_pic.have = true, g_pic.pixel_perfect = pixel_perfect, g_pic.off_x = 0;
+  g_pic.have = true, g_pic.pixel_perfect = pixel_perfect, g_pic.off_x = g_pic.off_y = 0;
+  g_set = &g_sets[0], g_x1.on = false, g_x1_frame = NULL;
   g_pic.x0 = 0, g_pic.x1 = 256, g_pic.y0 = 0, g_pic.y1 = 224;
   uint32_t *copy = (uint32_t *)VitaGxm_FrameAlloc(256 * 224 * 4, 16);
   SceGxmTexture *tex = (SceGxmTexture *)VitaGxm_FrameAlloc(sizeof(*tex), 16);
   if (!copy || !tex) return;
   memcpy(copy, px, 256 * 224 * 4);
   sceGxmTextureInitLinear(tex, copy, SCE_GXM_TEXTURE_FORMAT_X8U8U8U8_1RGB, 256, 224, 0);
-  VitaGxm_BeginTargetScene(&g_final);
+  VitaGxm_BeginTargetScene(&g_set->final);
   VitaGxmState s = VitaGxm_PlainState(tex);
   s.alphaRef = 0;
   VitaGxm_SetState(&s);
-  VitaGxm_Rect(0, kOffY, 256, 224, 0, 0, 1, 1);
+  VitaGxm_Rect(0, 0, 256, 224, 0, 0, 1, 1);
   VitaGxm_EndScene();
 }
 
@@ -608,18 +683,25 @@ void VitaGpu_SoftPicture(const uint32_t *px, bool pixel_perfect) {
 static VitaGxmScaled g_scaled;
 static float g_scale;
 
+void VitaGpu_SetX1(bool on, int hud_dx, int hud_dy) { g_x1.on = on, g_x1.hud_dx = hud_dx, g_x1.hud_dy = hud_dy; }
+
 // Before the display scene: the enlarged copy the SHARP filter needs.
 void VitaGpu_PreparePicture(void) {
-  if (!g_pic.have) return;
+  if (!g_pic.have || g_x1_frame) return;
   const int w = g_pic.x1 - g_pic.x0, h = g_pic.y1 - g_pic.y0;
-  g_scale = g_pic.pixel_perfect ? 2.0f : (float)VITA_GXM_DISPLAY_H / (float)h;
-  g_scaled = VitaGxm_PrepareScaled(&g_final.tex, kTexW, kTexH, (float)(g_pic.x0 + g_pic.off_x), (float)(g_pic.y0 + kOffY),
+  g_scale = g_set == &g_sets[1] ? 1.0f : g_pic.pixel_perfect ? 2.0f : (float)VITA_GXM_DISPLAY_H / (float)h;
+  g_scaled = VitaGxm_PrepareScaled(&g_set->final.tex, g_set->final.width, g_set->final.height,
+                                   (float)(g_pic.x0 + g_pic.off_x), (float)(g_pic.y0 + g_pic.off_y),
                                    (float)w, (float)h, g_scale, VITA_GXM_SCALE_SHARP);
 }
 
 // Inside the display scene: black, and the picture centred on it.
 void VitaGpu_DrawPicture(void) {
   static const float kBlack[4] = { 0, 0, 0, 1 };
+  if (g_x1_frame) {   // as large as the display: nothing around it
+    DrawFinal(g_x1_frame);
+    return;
+  }
   VitaGxm_FillRect(0, 0, VITA_GXM_DISPLAY_W, VITA_GXM_DISPLAY_H, kBlack);
   if (!g_pic.have) return;
   const float w = (float)(g_pic.x1 - g_pic.x0) * g_scale, h = (float)(g_pic.y1 - g_pic.y0) * g_scale;
@@ -663,11 +745,17 @@ const char *GpuPpu3ds_CalibrationText(void) { return g_ready ? "SceGxm" : "not s
 // The picture's pixel at screen (x, y), 0x00BBGGRR; black outside it. The scene must be finished.
 static inline uint32_t PicturePixel(int x, int y) {
   if (x < g_pic.x0 || x >= g_pic.x1 || y < g_pic.y0 || y >= g_pic.y1) return 0;
-  return ((const uint32_t *)g_final.mem.cpu)[(y + kOffY) * kTexW + x + g_pic.off_x] & 0xFFFFFF;
+  return ((const uint32_t *)g_set->final.mem.cpu)[(y + g_pic.off_y) * g_set->final.width + x + g_pic.off_x] & 0xFFFFFF;
 }
 
 static bool FinishPicture(void) {
   if (!g_ready || !g_pic.have) return false;
+  if (g_x1_frame && !g_x1_read) {
+    VitaGxm_BeginTargetScene(&g_set->final);
+    DrawFinal(g_x1_frame);
+    VitaGxm_EndScene();
+    g_x1_read = true;
+  }
   sceGxmFinish(VitaGxm_Context());   // also the scenes of a frame not shown yet
   return true;
 }

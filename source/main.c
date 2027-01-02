@@ -258,12 +258,18 @@ static bool GameplayView(void) {
   }
 }
 
+#ifdef __vita__
+// PIXEL PERFECT X1, a view of 960x544 (the title, the menus and the SNES's own view stay at X2).
+static bool PixelX1(void) { return g_ui.pixel_perfect == kDisplayPixelX1 && g_ui.wide && GameplayView(); }
+#endif
+
 static int WideMargin(void) {
   if (!g_ui.wide || !(GameplayView() || SmWide_TitleMode7() || SmWide_MenuView() || SmWide_GameOverView())) return 0;
 #ifdef __vita__
   // 960x544: SCALED is 224 rows at x2.43, which leaves 70 columns each side; PIXEL PERFECT is x2, 480 columns. The
   // title and the menus have a picture for 72 each side (the generated art, the stars).
-  return g_ui.pixel_perfect ? (GameplayView() ? 112 : 72) : 70;
+  if (GameplayView() && g_ui.pixel_perfect) return PixelX1() ? 352 : 112;
+  return g_ui.pixel_perfect ? 72 : 70;
 #endif
   return g_ui.pixel_perfect ? 72 : 60;
 }
@@ -1104,7 +1110,10 @@ int main(int argc, char** argv) {
       const int edge = wide ? 0 : StereoEdge();
       const int margin = wide ? wide : edge;
       // PIXEL PERFECT also has 8 rows above and 8 below the 224 (SCALED fills the height).
-      const int extra = wide && g_ui.pixel_perfect ? 8 : 0;
+      int extra = wide && g_ui.pixel_perfect ? 8 : 0;
+#ifdef __vita__   // the rest of the screen's 272 rows (X2) or 544 (X1)
+      if (extra && GameplayView()) extra = PixelX1() ? 160 : 24;
+#endif
 
       g_gpu_ppu_obj_x = margin ? g_rtl_oam_shown_x : NULL;
       g_gpu_ppu_obj_y = margin ? g_rtl_oam_shown_y : NULL;
@@ -1163,7 +1172,19 @@ int main(int argc, char** argv) {
         // OPTIONS -> HUD SPREAD (#63): the status part to the left corner, the minimap to the right one,
         // both by the same share of the room there is: the margin each side, the extra rows above.
         const int spread = wide && SmWide_Gameplay() ? g_ui.hud_spread : 0;
+#ifdef __vita__
+        // X1: the HUD stays at X2, drawn on its own over the picture where that view would have it.
+        const bool x1 = wide == 352;
+        VitaGpu_SetX1(x1, 112 - hud_x, 24 - hud_y);
+        GpuPpu_SetHudSpread((x1 ? 112 : wide) * spread / 100, (x1 ? 24 : rows_top + hud_y) * spread / 100);
+        GpuPpu_SetBigMap(0, wide ? SmWide_BigMap(0) : NULL);
+        GpuPpu_SetBigMap(1, wide ? SmWide_BigMap(1) : NULL);
+        GpuPpu_SetLiquid(wide ? SmWide_LiquidRow() : kGpuNoLiquid);
+        GpuPpu_SetBg2Rows(wide ? SmWide_Bg2Rows() : NULL);
+        GpuPpu_SetWindow2ExtentTop(margin_l || margin_r ? SmWide_Window2ExtentTop() : NULL);
+#else
         GpuPpu_SetHudSpread(wide * spread / 100, (rows_top + hud_y) * spread / 100);
+#endif
         GpuPpu_SetSpritePriorityOrder(SmWide_Gameplay() && (osGet3DSliderState() > 0 || g_ui.force_3d));
         GpuPpu_SetLayerShiftX(1, bg2_dx);
         {   // The title's picture whole: generated art in the margins (loaded the first time it is wanted)
