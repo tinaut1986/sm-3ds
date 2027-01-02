@@ -27,7 +27,9 @@ OBJS := $(patsubst %.c,$(BUILD)/%.o,$(subst $(ROOT)/,root/,$(SRCS)))
 ARCH := -march=armv7-a -mtune=cortex-a9 -mfpu=neon -mfloat-abi=hard
 INCLUDES := -Iinclude -Isource -I$(BUILD) -I$(ROOT)/source -I$(ROOT)/third_party/sdl_keys -I$(ROOT)/sm -I$(ROOT)/sm/src \
 	-I$(ROOT)/third_party/rcheevos/include -I$(ROOT)/third_party/rcheevos/src -I$(ROOT)/third_party/rcheevos/src/rhash
-CFLAGS := $(ARCH) -std=gnu99 -O3 -ffast-math -g1 -Wall -fno-strict-aliasing -ffunction-sections -fdata-sections \
+# No automatic NEON: the game reads 16-bit words at odd addresses of its RAM (struct pointers such as the cinematic
+# sprites'), and the vector loads GCC makes of those loops need an aligned address and crash.
+CFLAGS := $(ARCH) -std=gnu99 -O3 -fno-tree-vectorize -ffast-math -g1 -Wall -fno-strict-aliasing -ffunction-sections -fdata-sections \
 	-DFULL_NATIVE -DSYSTEM_VOLUME_MIXER_AVAILABLE=1 -DRC_DISABLE_LUA $(INCLUDES)
 LIBS := -lcurl -lssl -lcrypto -lz -lzstd -lpthread -lm \
 	-lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub -lSceTouch_stub -lSceAudio_stub -lSceAppMgr_stub -lSceAppUtil_stub \

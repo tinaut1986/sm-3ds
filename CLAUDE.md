@@ -37,6 +37,7 @@ issues or specs.
 |---|---|---|
 | `source/` | CharlesAverill/sm-3ds, now mostly ours | 3DS frontend: `main.c` (libctru `hid` for input, NDSP for audio), ROM loader, bottom UI (`bottom_ui.c`, `ui_draw.c`, `ui_font.c`), cheats, map and teleport (`sm_map.c`, `sm_warp.c`), debug tools. |
 | `sm/` (vendored, plain directory) | CharlesAverill/sm-3ds-lib @ `d4e4f42` = snesrev/sm `main` + 4 commits | The game: C reimplementation of the whole ROM plus an SNES emulator (`sm/src/snes/`) used as reference/fallback. Edited in place, committed in this repo. MIT (snesrev, elzo_d) + Opus BSD: keep `sm/LICENSE.txt`. It still builds as the original PC version on Linux (`make -C sm`, needs `libsdl2-dev`), including the native-vs-ROM frame comparison. |
+| `platform/vita/` | ours; `vita_gxm.c`, `pkg/` and `helper/` from `../mzm` (and VSA) | The PS Vita version: the same `source/` and `sm/` over a libctru stand-in (its README, PLAN P4.29). |
 | `third_party/rcheevos/` (vendored) | RetroAchievements/rcheevos, mzm's copy (`VERSION.txt`) | RetroAchievements library, MIT. No local changes: updates are a straight re-copy. |
 | `third_party/sdl_keys/` (vendored) | SDL 2.32 `SDL_keycode.h` / `SDL_scancode.h` (zlib) | The only trace of SDL in the 3DS build: `sm/src/config.c` names keys the SDL way. The `SDL/` submodule is gone. |
 | `romfs/` | | The port's language files (`lang/*.txt`, `docs/translations.md`) and a `blank` placeholder. Never put a ROM here: the ROM is read from `sdmc:/3ds/Super Metroid 3DS/` at runtime (PLAN P1.1). |
@@ -218,6 +219,9 @@ can scan the LAN for the console's FTP server (port
 with `--install`, for a game opened as a 3dsx); no flags =
 interactive menu. The last IP
 is kept in `.3ds_ftp_ip` (gitignored).
+
+**PS Vita**: `platform/vita/` has its own Makefile (VitaSDK on Linux or WSL), see `platform/vita/README.md`. A change in
+`source/` or `sm/` has to build in both.
 
 `FULL_NATIVE`: run only the C game code, never the ROM on the emulated CPU.
 The CIA never contains the ROM. At runtime it reads any `.smc`/`.sfc` in

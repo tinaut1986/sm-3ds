@@ -400,6 +400,8 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
   static uint16_t next[kGpuMaxQuads];
   int16_t head[kGpuMaxTex][2], tail[kGpuMaxTex][2];   // the other quads by texture; [1]: with a border
   memset(head, -1, sizeof(head));
+  static uint16_t group[kGpuMaxTex * 2];   // texture * 2 + border, in the order of their first quads
+  int groups = 0;
   int run_tex = -1;
   for (int i = 0; i < f->band_count; i++) {
     const GpuBand *b = &f->bands[i];
@@ -418,7 +420,7 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
       const GpuQuad *qd = &f->quads[q];
       if (qd->flags & kGpuQuadObj) continue;
       const int k = (qd->flags & kGpuQuadBorder) != 0;
-      if (head[qd->tex][k] < 0) head[qd->tex][k] = (int16_t)q;
+      if (head[qd->tex][k] < 0) head[qd->tex][k] = (int16_t)q, group[groups++] = (uint16_t)(qd->tex * 2 + k);
       else next[tail[qd->tex][k]] = (uint16_t)q;
       tail[qd->tex][k] = (int16_t)q;
       next[q] = 0xFFFF;
@@ -426,20 +428,19 @@ static void DrawLayers(const GpuFrame *f, bool sub) {
   }
   if (run_tex >= 0) Draw(TexOf(f, run_tex), g_tex_fp);
 
-  // The layers, a texture at a time. Two quads of the same level never overlap except within a texture or in
-  // the order of the textures (the title's art under the plane), which is the order kept here.
+  // The layers, a texture at a time. Two quads of the same level never overlap except within a texture or between
+  // mode 7's (the plane and the cells sent to other stereo planes: Ceres' shaft), where the first in the list wins.
   sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS);
-  for (int t = 0; t < f->tex_count; t++)
-    for (int k = 0; k < 2; k++) {
-      if (head[t][k] < 0) continue;
-      for (unsigned q = (unsigned)head[t][k]; q != 0xFFFF; q = next[q]) {
-        const GpuQuad *qd = &f->quads[q];
-        const uint32_t c = 0x00FFFFFFu | (sub || (qd->flags & kGpuQuadMath) ? 0xFF000000u : 0);
-        if (qd->flags & kGpuQuadAffine) PushAffine(qd, LevelZ(qd->level), c);
-        else PushPlain(f, qd, qd->y, qd->y + qd->h, LevelZ(qd->level), c);
-      }
-      Draw(TexOf(f, t), k ? g_border_fp : g_tex_fp);
+  for (int i = 0; i < groups; i++) {
+    const int t = group[i] / 2, k = group[i] & 1;
+    for (unsigned q = (unsigned)head[t][k]; q != 0xFFFF; q = next[q]) {
+      const GpuQuad *qd = &f->quads[q];
+      const uint32_t c = 0x00FFFFFFu | (sub || (qd->flags & kGpuQuadMath) ? 0xFF000000u : 0);
+      if (qd->flags & kGpuQuadAffine) PushAffine(qd, LevelZ(qd->level), c);
+      else PushPlain(f, qd, qd->y, qd->y + qd->h, LevelZ(qd->level), c);
     }
+    Draw(TexOf(f, t), k ? g_border_fp : g_tex_fp);
+  }
 }
 
 // A rectangle of band `b` through the mix program, with its flags changed by `clip` and `no_math`; one quad for

@@ -96,9 +96,14 @@ static bool ParseKeys(const char *text, uint32_t *mask) {
 // crash the game.
 static bool MemoryOk(uintptr_t address, unsigned length, bool write) {
 #ifdef __vita__
-  (void)write;
-  const SceUID block = sceKernelFindMemBlockByAddr((void *)address, length);
-  return block >= 0;
+  uintptr_t at = address;
+  while (at < address + length) {
+    SceKernelMemBlockInfo info = { .size = sizeof(info) };
+    if (sceKernelGetMemBlockInfoByAddr((void *)at, &info) < 0 || !info.mappedSize) return false;
+    if (!(info.access & (write ? SCE_KERNEL_MEMORY_ACCESS_W : SCE_KERNEL_MEMORY_ACCESS_R))) return false;
+    at = (uintptr_t)info.mappedBase + info.mappedSize;
+  }
+  return true;
 #else
   uintptr_t at = address;
   const uintptr_t end = address + length;
