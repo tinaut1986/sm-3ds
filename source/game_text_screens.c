@@ -980,8 +980,9 @@ static bool UprightX(uint16_t *cell) {
 }
 
 // The menus' round button icons (chars 0x90-0x94 over 0xa0-0xa4; A, X and Y are their left half, mirrored) with a pad's
-// symbols inside (GameText_SetPadSymbols). The rows are that left half: ring, symbol.
-static void PadSymbolIcons(void) {
+// symbols inside (GameText_SetPadSymbols). The rows are that left half: ring, symbol. The map after the file select
+// (`map`) has A and B, the same drawing in its own two colours and chars, on BG2.
+static void PadSymbolIcons(bool map) {
   static const struct { uint16_t left, right; const char *rows[16]; } kIcons[4] = {
     { 0x90, 0, { "........", ".....dee", "....eeff", "...effff", "..efffee", ".deffeff", ".effefff", ".effefff",   // circle
                  ".effefff", ".effefff", ".deffeff", "..efffee", "...effff", "....eeff", ".....dee", "........" } },
@@ -992,25 +993,37 @@ static void PadSymbolIcons(void) {
     { 0x94, 0, { "........", ".....dee", "....eeff", "...effff", "..efffff", ".deffeee", ".efffeff", ".efffeff",   // square
                  ".efffeff", ".efffeff", ".deffeee", "..efffff", "...effff", "....eeff", ".....dee", "........" } },
   };
-  const BgLayer *bg = &ThePpu()->bgLayer[0];
+  const BgLayer *bg = &ThePpu()->bgLayer[map ? 1 : 0];
   const uint16_t base = bg->tileAdr;
-  for (int i = 0; i < g_mod_count; i++)   // the cells written this frame (ControllerList), then the game's own
+  const int moved = map ? 0x40 : 0;   // A at 0x50, B at 0x51
+  for (int i = 0; !map && i < g_mod_count; i++)   // the cells written this frame (ControllerList), then the game's own
     if ((uint16_t)(g_mod_adr[i] - bg->tilemapAdr) < 0x400) UprightX(&g_mod_val[i]);
-  for (int i = 0; i < 0x400; i++) {
+  for (int i = 0; !map && i < 0x400; i++) {
     const uint16_t adr = (uint16_t)((bg->tilemapAdr + i) & 0x7fff);
     uint16_t cell = g_shadow[adr];
     if (!Marked(adr) && UprightX(&cell)) Want(adr, cell);
   }
-  for (int i = 0; i < 4; i++)
+  for (int i = 0; i < (map ? 2 : 4); i++)
     for (int half = 0; half < 2; half++) {
       Tile t, m;
       TileFromRows(&t, &kIcons[i].rows[half * 8]);
-      WriteTile(base, kIcons[i].left + half * 0x10, 4, &t);
+      for (int k = 0; map && k < 64; k++) t.px[k / 8][k % 8] = t.px[k / 8][k % 8] == 0xe ? 0xd : 0x4;
+      WriteTile(base, kIcons[i].left - moved + half * 0x10, 4, &t);
       if (!kIcons[i].right) continue;
       for (int y = 0; y < 8; y++)
         for (int x = 0; x < 8; x++) m.px[y][x] = t.px[y][7 - x];
-      WriteTile(base, kIcons[i].right + half * 0x10, 4, &m);
+      WriteTile(base, kIcons[i].right - moved + half * 0x10, 4, &m);
     }
+}
+
+// The map's "A START": both halves of A's icon, upper and lower, somewhere in BG2's tilemap.
+static bool MapFooterShown(void) {
+  const uint16_t map = ThePpu()->bgLayer[1].tilemapAdr;
+  for (int i = 0; i < 0x400 - 33; i++) {
+    const uint16_t *c = &g_shadow[(map + i) & 0x7fff], *d = &g_shadow[(map + i + 32) & 0x7fff];
+    if ((c[0] & 0x43ff) == 0x0050 && (d[0] & 0x43ff) == 0x0060 && (g_shadow[(map + i + 1) & 0x7fff] & 0x43ff) == 0x4050) return true;
+  }
+  return false;
 }
 
 // ---- File select (game state 4) ----------------------------------------------------------------
@@ -1630,7 +1643,8 @@ static void Hook(void) {
   // The option menus also in English when the port's LANGUAGE entry is on (LanguageScreens).
   const bool options = game_state == 2 || (game_state == 5 && menu_index < 2 && menu_state == 2);
   if (options && (g_rtl_language_menu || UiLang_Translated())) OptionsScreen();
-  if (options && GameText_PadSymbols()) PadSymbolIcons();
+  if (options && GameText_PadSymbols()) PadSymbolIcons(false);
+  if (game_state == 5 && GameText_PadSymbols() && MapFooterShown()) PadSymbolIcons(true);
   if (UiLang_Translated()) {
     switch (game_state) {
     case 4: FileSelectScreen(); break;
