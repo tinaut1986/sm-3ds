@@ -1475,6 +1475,9 @@ static const char *EmitBg(const Ppu *ppu, const PpuLineCapture *cap, int layer, 
   for (int q = first; q < g_out->quad_count; q++) {
     GpuQuad qd = g_out->quads[q];
     qd.flags &= ~kGpuQuadMath;
+#ifdef GPU_BIG_VIEW
+    qd.y += g_hud_y;   // with the HUD when the view leans away from the room's edge (up to 160 rows in X1)
+#endif
     g_hud_quads[g_hud_quad_count++] = qd;
   }
   g_out->quad_count = first;
