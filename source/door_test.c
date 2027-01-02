@@ -52,7 +52,7 @@ static void NextStop(void) {
 
 static void Tour(void) {
   if (g_tour <= 0 && g_settle < 0) return;
-  samus_health = samus_max_health;
+  samus_health = samus_max_health = 1499;   // she died in one room with a tank and a bit; a loaded state brings her own back
   if (g_left > 0) return;
   if (g_settle < 0) {
     NextStop();
