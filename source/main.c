@@ -56,6 +56,7 @@
 #include "scene_art.h"
 #ifdef __vita__
 #include "vita_frontend.h"
+#include "update_install.h"
 #include "vita_support.h"
 #endif
 #if DEBUG_TOOLS
@@ -1471,6 +1472,9 @@ int main(int argc, char** argv) {
   if (!HbInstall_RomfsClosed()) romfsExit();
   ExitStep("returning");
   if (g_exit_file) fclose(g_exit_file);
+#ifdef __vita__
+  VitaInstall_Launch();   // an update waits for the game to close
+#endif
 
   return 0;
 }

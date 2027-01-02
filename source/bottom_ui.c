@@ -1666,11 +1666,12 @@ enum {
 // GAME, the whole width, is the last one.
 typedef struct { OptCell cell; bool full; } OptItem;
 static const struct { UiStr title; OptItem items[8]; int n; } kOptGroups[] = {
-#ifdef __vita__   // no HUD that hides behind the tab (the menu covers the game) and no updater yet
+#ifdef __vita__   // no HUD that hides behind the tab: the menu covers the game
   { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false }, { OPT_THEME, false }, { OPT_FPS, false } }, 4 },
   { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true }, { OPT_MSU, true } }, 5 },
   { kStrOptScreen, { { OPT_DISPLAY, false }, { OPT_WIDE, false }, { OPT_HUD_SPREAD, true }, { OPT_PACING, false } }, 4 },
   { kStrOptPlay, { { OPT_CONTROLS, true }, { OPT_AUTO_BOMB, true }, { OPT_CHARGE_PULL, true }, { OPT_AUTO_RUN, true }, { OPT_HEAVY, true }, { OPT_AIR_SPIN, true }, { OPT_AUTO_SPACE, true }, { OPT_REDUX, true } }, 8 },
+  { kStrOptUpdates, { { OPT_AUTO_UPDATE, false }, { OPT_CHANNEL, false }, { OPT_UPDATES, false }, { OPT_NOTES, false } }, 4 },
 #else
   { kStrOptGeneral, { { OPT_LANGUAGE, false }, { OPT_SPOILERS, false }, { OPT_THEME, false } }, 3 },
   { kStrOptSound, { { OPT_AUDIO, true }, { OPT_VOLUME, true }, { OPT_MUSIC, true }, { OPT_SFX, true }, { OPT_MSU, true } }, 5 },

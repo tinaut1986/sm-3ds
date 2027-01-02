@@ -7,7 +7,7 @@
 #include "dsp_firm_ui.h"
 #include "ftp_server.h"
 #include "hb_install.h"
-#include "updater.h"
+#include "vita_support.h"
 
 const char *DspFirmUi_Ensure(void) { return "not needed"; }
 
@@ -22,17 +22,6 @@ int FtpServer_Progress(unsigned long long *done, unsigned long long *total) { *d
 void FtpServer_Tick(void) {}
 bool FtpServer_TakeRelaunch(void) { return false; }
 
-// The updater is not ported yet: there is no Vita release to look for.
-void Updater_Init(bool auto_check, bool beta) { (void)auto_check, (void)beta; }
-void Updater_SetBeta(bool beta) { (void)beta; }
-void Updater_CheckNow(void) {}
-UpdState Updater_State(void) { return UPD_IDLE; }
-UpdPrompt Updater_Prompt(void) { return UPD_PROMPT_NONE; }
-void Updater_AnswerPrompt(bool yes) { (void)yes; }
-int Updater_Progress(void) { return 0; }
-const char *Updater_RemoteTag(void) { return ""; }
-const char *Updater_Message(void) { return ""; }
-bool Updater_KeptCia(void) { return false; }
-bool Updater_QuitsToLauncher(void) { return true; }
-size_t Updater_CopyNotes(char *out, size_t cap) { if (cap) out[0] = 0; return 0; }
-uint32_t Updater_Version(void) { return 0; }
+// The updater's network (source/net_service.h): started once, kept until the exit.
+bool Net3DS_Acquire(void) { return Vita_NetStart(); }
+void Net3DS_Release(void) {}
