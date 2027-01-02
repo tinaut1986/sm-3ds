@@ -185,7 +185,8 @@ python tools/sm-link/vita-link.py <ip> "STATE" "SWITCH WIDE" "DOORTOUR 20" "CHEC
 ```
 
 `CHECK` draws the next frame with the GPU and with the CPU renderer and answers how many pixels differ and where; `CHECKS n
-[seconds]` is the tool's repetition of it. With WIDE on they always differ (the CPU renderer draws the 256 columns).
+[seconds]` is the tool's repetition of it, and `CHECK DUMP` also saves a dump set when they differ. Rooms with a
+`SM_TILE_PRIO` fix (`source/sm_plane_fixes.inc`: Kraid's, among others) differ on purpose: only the GPU applies it. With WIDE on they always differ (the CPU renderer draws the 256 columns).
 
 ## REPORT: saying what is wrong
 

@@ -36,6 +36,7 @@ void DebugLink_Poll(uint32_t *down, uint32_t *up, uint64_t frame);
 
 // Main loop: whether the GPU check running now was asked for by SITE CHECK (no dump, no toast), and its result.
 bool DebugLink_Checking(void);
+bool DebugLink_CheckDump(void);   // the check wants a dump set if the pictures differ
 void DebugLink_CheckDone(const char *result);
 
 // Main loop: a save state job (req_save_state / req_load_state) just finished.

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #ifdef __vita__
 #include <psp2/kernel/sysmem.h>
@@ -57,6 +58,7 @@ static char g_result[kReplyMax];
 static uint64_t g_frame;
 static volatile bool g_state_job_done, g_state_job_ok;
 static bool g_check_done;
+static bool g_check_dump;   // CHECK DUMP: a dump set of both pictures when they differ
 
 // Injected buttons: written by the FTP thread, read by the main thread.
 static volatile uint32_t g_keys_mask;
@@ -291,6 +293,7 @@ bool DebugLink_Command(const char *verb, const char *args, char *reply, unsigned
     return true;
   }
   if (!strcmp(verb, "CHECK")) {
+    g_check_dump = !strcasecmp(args, "DUMP");
     RunOnMainThread(OP_CHECK, reply, cap);
     return true;
   }
@@ -511,6 +514,7 @@ static bool Continue(LinkOp op) {
   }
 }
 
+bool DebugLink_CheckDump(void) { return g_check_dump; }
 bool DebugLink_Checking(void) { return g_active == OP_CHECK && !g_check_done; }
 
 void DebugLink_CheckDone(const char *result) {

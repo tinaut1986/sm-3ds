@@ -310,6 +310,11 @@ static void GpuCheck(void) {
     char line[120];
     snprintf(line, sizeof(line), "differ=%d over8=%d box=%d,%d-%d,%d state=%02X room=%04X", differ, far, x0, y0, x1, y1,
              (unsigned)game_state, (unsigned)room_ptr);
+    if (differ && DebugLink_CheckDump()) {
+      const int set = Debug_DumpScreen(g_pixels);
+      if (set >= 0) Debug_DumpExtraImage(set, "gpu", gpu_px);
+      snprintf(line + strlen(line), sizeof(line) - strlen(line), " set=%04d", set);
+    }
     DebugLink_CheckDone(line);
     return;
   }
