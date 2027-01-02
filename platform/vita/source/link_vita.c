@@ -33,8 +33,10 @@ static Thread g_thread;
 static volatile bool g_run;
 static int g_listen = -1;
 
-static bool Ready(int fd) {   // something to read, in slices so that a stop is seen
-  while (g_run) {
+// Something to read, in slices so that a stop is seen; false after `tenths` without (0: no limit), so that a client
+// that vanished does not keep the only place.
+static bool Ready(int fd, int tenths) {
+  for (int i = 0; g_run && (!tenths || i < tenths); i++) {
     fd_set set;
     FD_ZERO(&set);
     FD_SET(fd, &set);
@@ -48,7 +50,7 @@ static bool Ready(int fd) {   // something to read, in slices so that a stop is 
 static void Serve(int fd) {
   char line[700], reply[700];
   unsigned n = 0;
-  while (Ready(fd)) {
+  while (Ready(fd, 300)) {
     char c;
     if (recv(fd, &c, 1, 0) != 1) return;
     if (c != '\n') {
@@ -68,7 +70,7 @@ static void Serve(int fd) {
 
 static void LinkThread(void *arg) {
   (void)arg;
-  while (Ready(g_listen)) {
+  while (Ready(g_listen, 0)) {
     const int fd = accept(g_listen, NULL, NULL);
     if (fd < 0) continue;
     Serve(fd);
