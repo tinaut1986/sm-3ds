@@ -1120,6 +1120,9 @@ int main(int argc, char** argv) {
       g_gpu_ppu_obj_y = margin ? g_rtl_oam_shown_y : NULL;
       g_gpu_ppu_obj_hud = margin ? g_rtl_oam_shown_hud : NULL;
       SmWide_SetView(margin, extra, extra, wide > 0);
+#ifdef __vita__
+      SmWide_SetTextApart(wide == 352);
+#endif
 
       u64 t0 = svcGetSystemTick();
       GameSettings_Sync(false);   // before the buttons are translated with the game's assignments
@@ -1178,6 +1181,9 @@ int main(int argc, char** argv) {
         const bool x1 = wide == 352;
         VitaGpu_SetX1(x1, 112 - hud_x, 24 - hud_y);
         GpuPpu_SetHudSpread((x1 ? 112 : wide) * spread / 100, (x1 ? 24 : rows_top + hud_y) * spread / 100);
+        int text_words;
+        const uint16_t *text = SmWide_Text(&text_words);
+        GpuPpu_SetText(x1 ? text : NULL, text_words);
         for (int i = 0; i < 2; i++)
           GpuPpu_SetBigMap(i, wide ? SmWide_BigMap(i) : NULL, SmWide_BigMapAt(i, false), SmWide_BigMapAt(i, true));
         GpuPpu_SetLiquid(wide ? SmWide_LiquidRow() : kGpuNoLiquid);

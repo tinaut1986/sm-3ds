@@ -149,6 +149,12 @@ static bool g_big_on[2];      // the last frame's, per layer
 static bool g_big_view;       // the view asked for needs them
 static uint16_t g_xbig[kGpuBigMapSide * kGpuBigMapSide];   // the X-ray scope's BG2 (XrayBigMap)
 static bool g_xbig_on;
+static bool g_text_apart;     // SmWide_SetTextApart
+void SmWide_SetTextApart(bool on) { g_text_apart = on; }
+const uint16_t *SmWide_Text(int *count) {
+  *count = g_rtl_typewriter_count;
+  return g_text_apart && g_tw_on && g_filled ? g_rtl_typewriter_vram : NULL;
+}
 static int g_big_at[2][2];    // the layer's scroll (horizontal, vertical) on its map
 int SmWide_BigMapAt(int layer, bool vertical) { return g_big_at[layer][vertical]; }
 const uint16_t *SmWide_BigMap(int layer) {
@@ -257,7 +263,7 @@ static void FillView(Ppu *ppu, int n, const uint16 *data, uint8 sc, uint16 hofs,
     memset(big, 0xFF, sizeof(g_big[n]));   // kGpuBigMapNone
     FillLayer(ppu, data, sc, hofs, vofs, base_h, base_v, lx, ly, true, view_and_waves, big);
     FillLayer(ppu, data, sc, hofs, vofs, base_h, base_v, lx, ly, true, kGameView, NULL);
-    if (g_tw_on) {   // the typewriter's text, which only VRAM has
+    if (g_tw_on && !g_text_apart) {   // the typewriter's text, which only VRAM has
       const uint16_t base = (uint16_t)((sc & 0xfc) << 8);
       const int tx0 = hofs >> 3, ty0 = (vofs + 1) >> 3;
       for (int ty = ty0; ty <= ty0 + 28; ty++)
@@ -899,6 +905,12 @@ static void BeforePpuDraw(void) {
              layer2_y_pos);
 #ifdef GPU_BIG_VIEW
   else if (g_big_view) SkyMap();
+  // The warning of Zebes' escape has BG2 for itself, over a room that does not use it: nothing of it is left there then.
+  if (g_big_view && g_text_apart && g_tw_on && !g_big_on[1] &&
+      ((g_rtl_typewriter_vram[0] - ((reg_BG2SC & 0xfc) << 8)) & 0x7fff) < 0x400) {
+    memset(g_big[1], 0xFF, sizeof(g_big[1]));
+    g_big_on[1] = true, g_big_at[1][0] = reg_BG2HOFS, g_big_at[1][1] = reg_BG2VOFS;
+  }
 #endif
   XrayMargins(ppu);
   if (g_rtl_wide_hud_over_room) HudSeeThrough(ppu);

@@ -237,6 +237,9 @@ void GpuPpu_SetLayerClip(int layer, int x0, int x1, int y0, int y1);
 // tilemap but not for this map: each line gets the one nearest to it.
 enum { kGpuBigMapSide = 128, kGpuBigMapNone = 0xFFFF };
 void GpuPpu_SetBigMap(int layer, const uint16_t *map, int hofs, int vofs);
+// Text the game writes into BG1's or BG2's tilemap (the `count` VRAM words at `words`), which goes with the HUD instead of the
+// room: PIXEL PERFECT X1 draws the HUD at X2. The layer's big map must not have it. NULL: none.
+void GpuPpu_SetText(const uint16_t *words, int count);
 // The room's liquid (water, lava, acid: BG3) has its surface at screen row `row`, which may be above or below the view:
 // SM's scroll only says it for a surface in the view, and the many rows a large view adds have to go on from it.
 // kGpuNoLiquid: none (those rows repeat the nearest line's).

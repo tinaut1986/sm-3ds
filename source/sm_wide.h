@@ -81,6 +81,9 @@ const int16_t (*SmWide_Window2ExtentTop(void))[2];   // GpuPpu_SetWindow2ExtentT
 // tilemap in VRAM has them all.
 const uint16_t *SmWide_BigMap(int layer);
 int SmWide_BigMapAt(int layer, bool vertical);   // the layer's scroll on it
+// The escape warnings' text apart from the room, for GpuPpu_SetText (its VRAM words): not in the big maps then. Set before the frame.
+void SmWide_SetTextApart(bool on);
+const uint16_t *SmWide_Text(int *count);
 int SmWide_LiquidRow(void);   // GpuPpu_SetLiquid
 const uint16_t *SmWide_Bg2Rows(void);   // GpuPpu_SetBg2Rows
 #endif

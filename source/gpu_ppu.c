@@ -487,6 +487,9 @@ void GpuPpu_SetBigMap(int layer, const uint16_t *map, int hofs, int vofs) {
   g_big_map[layer] = map;
   g_big_at[layer][0] = hofs, g_big_at[layer][1] = vofs;
 }
+static const uint16_t *g_text;
+static int g_text_count;
+void GpuPpu_SetText(const uint16_t *words, int count) { g_text = words, g_text_count = words ? count : 0; }
 // `scroll` (modulo 512) as the one nearest to `at`.
 static uint16_t NearScroll(int scroll, int at) { return (uint16_t)(at + ((scroll - at + 256) & 511) - 256); }
 static inline const uint16_t *BigMap(int layer) { return layer < 2 ? g_big_map[layer] : NULL; }
@@ -2228,6 +2231,49 @@ static void BottomRowsSkipHud(PpuLineCapture *work, const PpuLineState *hud) {
   }
 }
 
+#ifdef GPU_BIG_VIEW
+// The text's tiles (GpuPpu_SetText) as quads of the HUD list, under what it has (the escape's timer), where the game's own view
+// shows them: taken from the layer's tilemap in VRAM.
+static void EmitText(const Ppu *ppu, const PpuLineCapture *cap) {
+  enum { kLine = 100 };   // below the HUD, where the text is
+  const PpuLineState *st = &cap->line[kLine];
+  if (!g_text_count || (st->mode & 7) != 1) return;
+  const uint16_t *const big[2] = { g_big_map[0], g_big_map[1] };
+  g_big_map[0] = g_big_map[1] = NULL;
+  const int first = g_out->quad_count, hud = g_hud_quad_count;
+  for (int layer = 0; layer < 2; layer++) {
+    if (!((g_info[kLine].main | g_info[kLine].sub) & (1 << layer))) continue;   // Zebes' warning is on the subscreen
+    const BgLayer *bg = &st->bgLayer[layer];
+    const int w = bg->tilemapWider ? 512 : 256, h = bg->tilemapHigher ? 512 : 256;
+    Surface *s = NULL;
+    for (int i = 0; i < g_text_count; i++) {
+      const int o = (g_text[i] - bg->tilemapAdr) & 0x7fff;
+      if (o >= w * h / 64) continue;
+      const int page = o >> 10, tx = (o & 31) + (w == 512 && (page & 1) ? 32 : 0);
+      const int ty = (o >> 5 & 31) + (h == 512 && (w == 512 ? page & 2 : page & 1) ? 32 : 0);
+      int x = (tx * 8 - bg->hScroll) & (w - 1), y = (ty * 8 - bg->vScroll - 1) & (h - 1);
+      if (x > w - 8) x -= w;
+      if (y > h - 8) y -= h;
+      if (x >= 256 || y >= kGpuRows) continue;
+      if (!s) {
+        if (!(s = GetSurface(bg, 4, layer))) break;
+        SyncSurface(s, ppu, layer);
+      }
+      const int prio = ppu->vram[g_text[i] & 0x7fff] >> 13 & 1;
+      if (!AddQuad(&s->tex[prio], g_hud_x + x, g_hud_y + y, 8, 8, tx * 8, ty * 8, kBgLevel[layer][prio], 0)) break;
+    }
+  }
+  g_big_map[0] = big[0], g_big_map[1] = big[1];
+  const int n = g_out->quad_count - first;
+  if (n && hud + n <= kMaxHudQuads) {
+    memmove(&g_hud_quads[n], g_hud_quads, (size_t)hud * sizeof(GpuQuad));
+    memcpy(g_hud_quads, &g_out->quads[first], (size_t)n * sizeof(GpuQuad));
+    g_hud_quad_count += n;
+  }
+  g_out->quad_count = first;
+}
+#endif
+
 bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out, const char **reason) {
   static LineInfo info[kPpuCaptureLines];
   // The lines drawn: the capture's, or a copy changed where the HUD and extra rows need it.
@@ -2412,6 +2458,9 @@ bool GpuPpu_BuildFrame(const Ppu *ppu, const PpuLineCapture *cap, GpuFrame *out,
     }
     g_force_narrow = g_no_window_cut = false;
   }
+#ifdef GPU_BIG_VIEW
+  if (ok) EmitText(ppu, orig);
+#endif
   if (ok && g_hud_quad_count) {
     if (out->quad_count + g_hud_quad_count > kGpuMaxQuads) {
       *reason = "too many quads";
